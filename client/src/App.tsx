@@ -10,6 +10,8 @@ interface Task {
   createdAt: string;
 }
 
+const API_URL = process.env.REACT_APP_API_URL || '';
+
 function App() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [title, setTitle] = useState('');
@@ -21,14 +23,14 @@ function App() {
   }, []);
 
   const fetchTasks = async () => {
-    const res = await fetch('/api/tasks');
+    const res = await fetch(`${API_URL}/api/tasks`);
     const data = await res.json();
     setTasks(data);
   };
 
   const addTask = async () => {
     if (!title.trim()) return;
-    const res = await fetch('/api/tasks', {
+    const res = await fetch(`${API_URL}/api/tasks`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ 
@@ -45,7 +47,7 @@ function App() {
   };
 
   const updateTask = async (id: number, updates: Partial<Task>) => {
-    await fetch(`/api/tasks/${id}`, {
+    await fetch(`${API_URL}/api/tasks/${id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(updates)
@@ -54,7 +56,7 @@ function App() {
   };
 
   const deleteTask = async (id: number) => {
-    await fetch(`/api/tasks/${id}`, { method: 'DELETE' });
+    await fetch(`${API_URL}/api/tasks/${id}`, { method: 'DELETE' });
     setTasks(tasks.filter(t => t.id !== id));
   };
 
