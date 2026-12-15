@@ -1,5 +1,11 @@
 import React, { useState, useEffect } from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import './App.css';
+import Login from './auth/Login';
+import Register from './auth/Register';
+import ProtectedRoute from './protectedRoute';
+
+const API_URL = process.env.REACT_APP_API_URL || '';
 
 interface Task {
   id: number;
@@ -10,8 +16,6 @@ interface Task {
   createdAt: string;
 }
 
-const API_URL = process.env.REACT_APP_API_URL || '';
-
 function App() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [title, setTitle] = useState('');
@@ -19,20 +23,32 @@ function App() {
   const [filter, setFilter] = useState<'all' | 'todo' | 'in-progress' | 'done'>('all');
 
   useEffect(() => {
+    const token = localStorage.getItem('token');
+    if (!token) {
+      window.location.href = '/login';
+      return;
+    }
     fetchTasks();
   }, []);
 
   const fetchTasks = async () => {
-    const res = await fetch(`${API_URL}/api/tasks`);
+    const token = localStorage.getItem('token');
+    const res = await fetch(`${API_URL}/api/tasks`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
     const data = await res.json();
     setTasks(data);
   };
 
   const addTask = async () => {
     if (!title.trim()) return;
+    const token = localStorage.getItem('token');
     const res = await fetch(`${API_URL}/api/tasks`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`
+      },
       body: JSON.stringify({ 
         title: title.trim(), 
         description: description.trim(), 
@@ -47,16 +63,24 @@ function App() {
   };
 
   const updateTask = async (id: number, updates: Partial<Task>) => {
+    const token = localStorage.getItem('token');
     await fetch(`${API_URL}/api/tasks/${id}`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`
+      },
       body: JSON.stringify(updates)
     });
     setTasks(tasks.map(t => t.id === id ? { ...t, ...updates } : t));
   };
 
   const deleteTask = async (id: number) => {
-    await fetch(`${API_URL}/api/tasks/${id}`, { method: 'DELETE' });
+    const token = localStorage.getItem('token');
+    await fetch(`${API_URL}/api/tasks/${id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` }
+    });
     setTasks(tasks.filter(t => t.id !== id));
   };
 
@@ -70,11 +94,11 @@ function App() {
     done: '#28a745'
   };
 
-  return (
+  const TaskDashboard = () => (
     <div className="app">
       <header>
         <h1>🎯 Smart Task Manager</h1>
-        <p>Stay organized, get things done</p>
+        <button onClick={() => { localStorage.removeItem('token'); window.location.href = '/login'; }}>Logout</button>
       </header>
 
       <div className="container">
@@ -119,19 +143,14 @@ function App() {
               <div key={task.id} className="task-card">
                 <div className="task-header">
                   <h4>{task.title}</h4>
-                  <span 
-                    className="status-badge"
-                    style={{ backgroundColor: statusColors[task.status] }}
-                  >
+                  <span className="status-badge" style={{ backgroundColor: statusColors[task.status] }}>
                     {task.status.replace('-', ' ')}
                   </span>
                 </div>
                 {task.description && <p className="task-desc">{task.description}</p>}
                 <div className="task-actions">
                   {task.status !== 'done' && (
-                    <button onClick={() => updateTask(task.id, { 
-                      status: task.status === 'todo' ? 'in-progress' : 'done' 
-                    })}>
+                    <button onClick={() => updateTask(task.id, { status: task.status === 'todo' ? 'in-progress' : 'done' })}>
                       {task.status === 'todo' ? '▶ Start' : '✅ Complete'}
                     </button>
                   )}
@@ -145,6 +164,17 @@ function App() {
         </div>
       </div>
     </div>
+  );
+
+  return (
+    <Router>
+      <Routes>
+        <Route path="/login" element={<Login />} />
+        <Route path="/register" element={<Register />} />
+        <Route path="/dashboard" element={<protectedRoute><TaskDashboard /></ProtectedRoute>} />
+        <Route path="/" element={<Navigate to="/login" replace />} />
+      </Routes>
+    </Router>
   );
 }
 
