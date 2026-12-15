@@ -3,7 +3,6 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import './App.css';
 import Login from './auth/Login';
 import Register from './auth/Register';
-import ProtectedRoute from './protectedRoute';
 
 const API_URL = process.env.REACT_APP_API_URL || '';
 
@@ -22,38 +21,37 @@ function App() {
   const [description, setDescription] = useState('');
   const [filter, setFilter] = useState<'all' | 'todo' | 'in-progress' | 'done'>('all');
 
+  const token = localStorage.getItem('token');
+
   useEffect(() => {
-    const token = localStorage.getItem('token');
-    if (!token) {
-      window.location.href = '/login';
-      return;
+    if (token) {
+      fetchTasks();
     }
-    fetchTasks();
   }, []);
 
   const fetchTasks = async () => {
-    const token = localStorage.getItem('token');
     const res = await fetch(`${API_URL}/api/tasks`, {
       headers: { Authorization: `Bearer ${token}` }
     });
     const data = await res.json();
-    setTasks(data);
+    if (Array.isArray(data)) {
+      setTasks(data);
+    }
   };
 
   const addTask = async () => {
     if (!title.trim()) return;
-    const token = localStorage.getItem('token');
     const res = await fetch(`${API_URL}/api/tasks`, {
       method: 'POST',
-      headers: { 
+      headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`
       },
-      body: JSON.stringify({ 
-        title: title.trim(), 
-        description: description.trim(), 
-        status: 'todo', 
-        priority: 'medium' 
+      body: JSON.stringify({
+        title: title.trim(),
+        description: description.trim(),
+        status: 'todo',
+        priority: 'medium'
       })
     });
     const newTask = await res.json();
@@ -63,10 +61,9 @@ function App() {
   };
 
   const updateTask = async (id: number, updates: Partial<Task>) => {
-    const token = localStorage.getItem('token');
     await fetch(`${API_URL}/api/tasks/${id}`, {
       method: 'PUT',
-      headers: { 
+      headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`
       },
@@ -76,7 +73,6 @@ function App() {
   };
 
   const deleteTask = async (id: number) => {
-    const token = localStorage.getItem('token');
     await fetch(`${API_URL}/api/tasks/${id}`, {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${token}` }
@@ -84,8 +80,8 @@ function App() {
     setTasks(tasks.filter(t => t.id !== id));
   };
 
-  const filteredTasks = filter === 'all' 
-    ? tasks 
+  const filteredTasks = filter === 'all'
+    ? tasks
     : tasks.filter(t => t.status === filter);
 
   const statusColors = {
@@ -98,7 +94,13 @@ function App() {
     <div className="app">
       <header>
         <h1>🎯 Smart Task Manager</h1>
-        <button onClick={() => { localStorage.removeItem('token'); window.location.href = '/login'; }}>Logout</button>
+        <button onClick={() => {
+          localStorage.removeItem('token');
+          localStorage.removeItem('user');
+          window.location.href = '/login';
+        }}>
+          Logout
+        </button>
       </header>
 
       <div className="container">
@@ -169,10 +171,10 @@ function App() {
   return (
     <Router>
       <Routes>
+        <Route path="/" element={token ? <Navigate to="/dashboard" replace /> : <Navigate to="/login" replace />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
-        <Route path="/dashboard" element={<protectedRoute><TaskDashboard /></ProtectedRoute>} />
-        <Route path="/" element={<Navigate to="/login" replace />} />
+        <Route path="/dashboard" element={token ? <TaskDashboard /> : <Navigate to="/login" replace />} />
       </Routes>
     </Router>
   );
