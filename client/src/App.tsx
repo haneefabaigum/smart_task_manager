@@ -21,12 +21,13 @@ function App() {
   const [description, setDescription] = useState('');
   const [filter, setFilter] = useState<'all' | 'todo' | 'in-progress' | 'done'>('all');
 
-  const token = localStorage.getItem('token');
+   const token = localStorage.getItem('token');
 
   useEffect(() => {
     if (token) {
       fetchTasks();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const fetchTasks = async () => {
