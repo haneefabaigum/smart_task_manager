@@ -4,7 +4,7 @@ import './App.css';
 import Login from './auth/Login';
 import Register from './auth/Register';
 
-const API_URL = process.env.REACT_APP_API_URL || '';
+const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000';
 
 interface Task {
   id: number;
@@ -23,10 +23,8 @@ function App() {
 
    const token = localStorage.getItem('token');
 
-  useEffect(() => {
-    if (token) {
-      fetchTasks();
-    }
+   useEffect(() => {
+    fetchTasks();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -90,18 +88,30 @@ function App() {
     'in-progress': '#17a2b8',
     done: '#28a745'
   };
-
+ const user = JSON.parse(localStorage.getItem('user') || 'null');
   const TaskDashboard = () => (
     <div className="app">
-      <header>
+          <header>
         <h1>🎯 Smart Task Manager</h1>
-        <button onClick={() => {
-          localStorage.removeItem('token');
-          localStorage.removeItem('user');
-          window.location.href = '/login';
-        }}>
-          Logout
-        </button>
+        <div className="header-buttons">
+          {token ? (
+            <>
+              <span className="user-name">👋 {user?.username || 'User'}</span>
+              <button className="btn-logout" onClick={() => {
+                localStorage.removeItem('token');
+                localStorage.removeItem('user');
+                window.location.href = '/';
+              }}>
+                Logout
+              </button>
+            </>
+          ) : (
+            <>
+              <a href="/login" className="btn-login-nav">Login</a>
+              <a href="/register" className="btn-register-nav">Register</a>
+            </>
+          )}
+        </div>
       </header>
 
       <div className="container">
@@ -172,10 +182,10 @@ function App() {
   return (
     <Router>
       <Routes>
-        <Route path="/" element={token ? <Navigate to="/dashboard" replace /> : <Navigate to="/login" replace />} />
+        <Route path="/" element={<TaskDashboard />} />
+        <Route path="/dashboard" element={<TaskDashboard />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
-        <Route path="/dashboard" element={token ? <TaskDashboard /> : <Navigate to="/login" replace />} />
       </Routes>
     </Router>
   );

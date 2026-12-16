@@ -29,6 +29,9 @@ if (apiRoutes.setIo) {
 }
 app.use('/api', apiRoutes);
 
+const authRoutes = require('./routes/auth');
+app.use('/api/auth', authRoutes);
+
 // Test route
 app.get('/', (req, res) => {
   res.json({ message: 'Smart Task Manager API is running!' });
