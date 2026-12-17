@@ -22,15 +22,16 @@ app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// API routes
+// 1. Auth routes MUST be mounted BEFORE general /api routes
+const authRoutes = require('./routes/auth');
+app.use('/api/auth', authRoutes);
+
+// 2. Task API routes (protected)
 const apiRoutes = require('./routes/api');
 if (apiRoutes.setIo) {
   apiRoutes.setIo(io);
 }
 app.use('/api', apiRoutes);
-
-const authRoutes = require('./routes/auth');
-app.use('/api/auth', authRoutes);
 
 // Test route
 app.get('/', (req, res) => {
