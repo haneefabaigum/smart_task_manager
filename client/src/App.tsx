@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { Toaster, toast } from 'react-hot-toast';
 import './App.css';
 import Login from './auth/Login';
 import Register from './auth/Register';
-
-const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000';
+import { api } from './services/api';
 
 interface Task {
   id: number;
@@ -15,9 +15,10 @@ interface Task {
   createdAt: string;
 }
 
-function TaskDashboard({ token, user, tasks, title, setTitle, description, setDescription, addTask, updateTask, deleteTask, filter, setFilter, loading, error, filteredTasks, statusColors }: any) {
+function TaskDashboard({ token, user, tasks, title, setTitle, description, setDescription, addTask, updateTask, deleteTask, filter, setFilter, loading, filteredTasks, statusColors }: any) {
   return (
     <div className="app">
+      <Toaster position="top-right" />
       <header>
         <h1>🎯 Smart Task Manager</h1>
         <div className="header-buttons">
@@ -29,8 +30,6 @@ function TaskDashboard({ token, user, tasks, title, setTitle, description, setDe
           }}>Logout</button>
         </div>
       </header>
-
-      {error && <div style={{ padding: '16px', background: '#fee2e2', color: '#991b1b', marginBottom: '16px', borderRadius: '8px' }}>⚠ {error}</div>}
 
       <div className="container">
         <div className="card add-task">
@@ -82,24 +81,18 @@ function App() {
   const [description, setDescription] = useState('');
   const [filter, setFilter] = useState<'all' | 'todo' | 'in-progress' | 'done'>('all');
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
 
   const token = localStorage.getItem('token');
   const user = JSON.parse(localStorage.getItem('user') || 'null');
 
   const fetchTasks = useCallback(async () => {
     try {
-      setError('');
-      const res = await fetch(`${API_URL}/api/tasks`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      if (!res.ok) throw new Error('Failed to load tasks');
-      const data = await res.json();
+      const data = await api.getTasks();
       if (Array.isArray(data)) setTasks(data);
     } catch (err) {
-      setError('Unable to load tasks.');
+      toast.error('Unable to load tasks');
     }
-  }, [token]);
+  }, []);
 
   useEffect(() => {
     if (token) fetchTasks();
@@ -108,39 +101,40 @@ function App() {
   const addTask = async () => {
     if (!title.trim()) return;
     setLoading(true);
+    const toastId = toast.loading('Creating task...');
     try {
-      const res = await fetch(`${API_URL}/api/tasks`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ title: title.trim(), description: description.trim(), status: 'todo', priority: 'medium' })
-      });
-      const newTask = await res.json();
+      const newTask = await api.createTask({ title: title.trim(), description: description.trim() });
       setTasks([newTask, ...tasks]);
       setTitle('');
       setDescription('');
-    } catch (err) { setError('Failed to add task.'); } finally { setLoading(false); }
+      toast.success('Task created successfully!', { id: toastId });
+    } catch (err) {
+      toast.error('Failed to create task', { id: toastId });
+    } finally {
+      setLoading(false);
+    }
   };
 
   const updateTask = async (id: number, updates: Partial<Task>) => {
+    const toastId = toast.loading('Updating task...');
     try {
-      const res = await fetch(`${API_URL}/api/tasks/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify(updates)
-      });
-      const updatedTask = await res.json();
+      const updatedTask = await api.updateTask(id, updates);
       setTasks(tasks.map(t => t.id === id ? updatedTask : t));
-    } catch (err) { setError('Failed to update task.'); }
+      toast.success('Task updated!', { id: toastId });
+    } catch (err) {
+      toast.error('Failed to update task', { id: toastId });
+    }
   };
 
   const deleteTask = async (id: number) => {
+    const toastId = toast.loading('Deleting task...');
     try {
-      await fetch(`${API_URL}/api/tasks/${id}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      await api.deleteTask(id);
       setTasks(tasks.filter(t => t.id !== id));
-    } catch (err) { setError('Failed to delete task.'); }
+      toast.success('Task deleted!', { id: toastId });
+    } catch (err) {
+      toast.error('Failed to delete task', { id: toastId });
+    }
   };
 
   const filteredTasks = filter === 'all' ? tasks : tasks.filter(t => t.status === filter);
@@ -151,7 +145,7 @@ function App() {
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
-        <Route path="/dashboard" element={token ? <TaskDashboard token={token} user={user} tasks={tasks} title={title} setTitle={setTitle} description={description} setDescription={setDescription} addTask={addTask} updateTask={updateTask} deleteTask={deleteTask} filter={filter} setFilter={setFilter} loading={loading} error={error} filteredTasks={filteredTasks} statusColors={statusColors} /> : <Navigate to="/login" />} />
+        <Route path="/dashboard" element={token ? <TaskDashboard token={token} user={user} tasks={tasks} title={title} setTitle={setTitle} description={description} setDescription={setDescription} addTask={addTask} updateTask={updateTask} deleteTask={deleteTask} filter={filter} setFilter={setFilter} loading={loading} filteredTasks={filteredTasks} statusColors={statusColors} /> : <Navigate to="/login" />} />
         <Route path="/" element={token ? <Navigate to="/dashboard" /> : <Navigate to="/login" />} />
       </Routes>
     </Router>

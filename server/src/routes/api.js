@@ -1,62 +1,73 @@
 const express = require('express');
 const pool = require('../config/database');
+const authenticate = require('../middleware/auth');
 
 let io;
-
-module.exports.setIo = (socketIo) => {
-  io = socketIo;
-};
+module.exports.setIo = (socketIo) => { io = socketIo; };
 
 const router = express.Router();
 
+// 🔒 Protect ALL task routes with JWT authentication
+router.use(authenticate);
+
+// GET tasks ONLY for the logged-in user
 router.get('/tasks', async (req, res) => {
   try {
-    const userId = parseInt(req.query.userId) || 1;
+    const userId = req.user.id;
     const result = await pool.query(
       'SELECT * FROM tasks WHERE user_id = $1 ORDER BY created_at DESC',
       [userId]
     );
     res.json(result.rows);
   } catch (error) {
-    console.log(error);
-    res.status(500).json({ error: 'Server error' });
+    console.error(error);
+    res.status(500).json({ error: 'Failed to fetch tasks' });
   }
 });
 
+// POST new task for the logged-in user
 router.post('/tasks', async (req, res) => {
   try {
-    const { title, description, status = 'todo', priority = 'medium', userId = 1 } = req.body;
+    const userId = req.user.id;
+    const { title, description = '', status = 'todo', priority = 'medium' } = req.body;
+
+    if (!title || !title.trim()) {
+      return res.status(400).json({ error: 'Task title is required' });
+    }
 
     const result = await pool.query(
       'INSERT INTO tasks (title, description, status, priority, user_id) VALUES ($1, $2, $3, $4, $5) RETURNING *',
-      [title, description, status, priority, userId]
+      [title.trim(), description.trim(), status, priority, userId]
     );
     const task = result.rows[0];
 
-    const allTasksResult = await pool.query('SELECT * FROM tasks WHERE user_id = $1 ORDER BY created_at DESC', [userId]);
-    io.emit('tasks-updated', allTasksResult.rows);
+    if (io) {
+      const allTasks = await pool.query('SELECT * FROM tasks WHERE user_id = $1 ORDER BY created_at DESC', [userId]);
+      io.emit('tasks-updated', allTasks.rows);
+    }
 
     res.status(201).json(task);
   } catch (error) {
-    console.log(error);
-    res.status(500).json({ error: 'Server error' });
+    console.error(error);
+    res.status(500).json({ error: 'Failed to create task' });
   }
 });
 
+// PUT update task ONLY if it belongs to the logged-in user
 router.put('/tasks/:id', async (req, res) => {
   try {
     const id = parseInt(req.params.id);
-    const { userId = 1, ...updates } = req.body;
+    const userId = req.user.id;
+    const { status, title, description, priority } = req.body;
 
     const fields = [];
     const values = [];
     let paramIndex = 1;
 
-    for (const [key, value] of Object.entries(updates)) {
-      fields.push(`${key} = $${paramIndex}`);
-      values.push(value);
-      paramIndex++;
-    }
+    if (status !== undefined) { fields.push(`status = $${paramIndex++}`); values.push(status); }
+    if (title !== undefined) { fields.push(`title = $${paramIndex++}`); values.push(title.trim()); }
+    if (description !== undefined) { fields.push(`description = $${paramIndex++}`); values.push(description.trim()); }
+    if (priority !== undefined) { fields.push(`priority = $${paramIndex++}`); values.push(priority); }
 
     if (fields.length === 0) {
       return res.status(400).json({ error: 'No fields to update' });
@@ -65,43 +76,49 @@ router.put('/tasks/:id', async (req, res) => {
     values.push(id);
     values.push(userId);
 
-    const result = await pool.query(
-      `UPDATE tasks SET ${fields.join(', ')} WHERE id = $${paramIndex} AND user_id = $${paramIndex + 1} RETURNING *`,
-      values
-    );
+    const queryText = `UPDATE tasks SET ${fields.join(', ')} WHERE id = $${paramIndex++} AND user_id = $${paramIndex++} RETURNING *`;
+    const result = await pool.query(queryText, values);
 
     if (result.rows.length === 0) {
-      return res.status(404).json({ message: 'Task not found' });
+      return res.status(404).json({ error: 'Task not found or unauthorized' });
     }
 
-    const allTasksResult = await pool.query('SELECT * FROM tasks WHERE user_id = $1 ORDER BY created_at DESC', [userId]);
-    io.emit('tasks-updated', allTasksResult.rows);
+    if (io) {
+      const allTasks = await pool.query('SELECT * FROM tasks WHERE user_id = $1 ORDER BY created_at DESC', [userId]);
+      io.emit('tasks-updated', allTasks.rows);
+    }
 
     res.json(result.rows[0]);
   } catch (error) {
-    console.log(error);
-    res.status(500).json({ error: 'Server error' });
+    console.error(error);
+    res.status(500).json({ error: 'Failed to update task' });
   }
 });
 
+// DELETE task ONLY if it belongs to the logged-in user
 router.delete('/tasks/:id', async (req, res) => {
   try {
     const id = parseInt(req.params.id);
-    const { userId = 1 } = req.body;
+    const userId = req.user.id;
 
-    const result = await pool.query('DELETE FROM tasks WHERE id = $1 AND user_id = $2 RETURNING *', [id, userId]);
+    const result = await pool.query(
+      'DELETE FROM tasks WHERE id = $1 AND user_id = $2 RETURNING *',
+      [id, userId]
+    );
 
     if (result.rows.length === 0) {
-      return res.status(404).json({ message: 'Task not found' });
+      return res.status(404).json({ error: 'Task not found or unauthorized' });
     }
 
-    const allTasksResult = await pool.query('SELECT * FROM tasks WHERE user_id = $1 ORDER BY created_at DESC', [userId]);
-    io.emit('tasks-updated', allTasksResult.rows);
+    if (io) {
+      const allTasks = await pool.query('SELECT * FROM tasks WHERE user_id = $1 ORDER BY created_at DESC', [userId]);
+      io.emit('tasks-updated', allTasks.rows);
+    }
 
-    res.json({ message: 'Task deleted' });
+    res.json({ message: 'Task deleted successfully' });
   } catch (error) {
-    console.log(error);
-    res.status(500).json({ error: 'Server error' });
+    console.error(error);
+    res.status(500).json({ error: 'Failed to delete task' });
   }
 });
 
