@@ -236,6 +236,19 @@ function TaskDashboard({
 
               {childSubtasks.length > 0 && (
                 <div className="subtasks-list">
+                  <div className="subtask-progress-row">
+                    <span>
+                      Subtasks: {childSubtasks.filter((s: Task) => s.status === 'done').length}/{childSubtasks.length} completed
+                    </span>
+                    <div className="sidebar-progress-track" style={{ flex: 1, maxWidth: '180px' }}>
+                      <div
+                        className="sidebar-progress-fill"
+                        style={{
+                          width: `${Math.round((childSubtasks.filter((s: Task) => s.status === 'done').length / childSubtasks.length) * 100)}%`
+                        }}
+                      />
+                    </div>
+                  </div>
                   {childSubtasks.map((sub: Task) => (
                     <div key={sub.id} className="subtask-item">
                       <div className="task-header">
