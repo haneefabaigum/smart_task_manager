@@ -1,6 +1,7 @@
 const pool = require('../../config/database');
 const { generateCompletion } = require('./ai-provider.service');
 const { generatedPlanSchema } = require('../../validators/ai.validator');
+const { formatMemoriesForPrompt } = require('./memory.service');
 
 const normalizeTitle = (title) => String(title || '').trim().toLowerCase();
 
@@ -34,6 +35,7 @@ async function getExistingTaskTitles(userId, client = pool) {
 
 async function generateTaskPlan(userId, goal) {
   const today = new Date().toISOString().slice(0, 10);
+  const memoryText = await formatMemoriesForPrompt(userId);
 
   const systemPrompt = `You are WorkSphere AI, a senior productivity planner.
 Convert the user's goal into a structured, realistic task plan.
@@ -70,7 +72,7 @@ Rules:
 
   const response = await generateCompletion({
     systemPrompt,
-    userPrompt: `Goal: ${goal}`,
+    userPrompt: `Goal: ${goal}${memoryText ? `\n\nUser Preferences & Context:\n${memoryText}` : ''}`,
     expectJson: true,
     schema: generatedPlanSchema,
     temperature: 0.3,

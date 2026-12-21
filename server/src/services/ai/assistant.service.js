@@ -1,6 +1,7 @@
 const pool = require('../../config/database');
 const { generateCompletion } = require('./ai-provider.service');
 const { logAiUsage } = require('./task-generation.service');
+const { formatMemoriesForPrompt } = require('./memory.service');
 
 /**
  * Controlled backend data retrieval strictly scoped to userId.
@@ -136,6 +137,7 @@ async function askAssistant(userId, { message, conversationId = null }) {
   );
 
   const context = await getUserProductivityContext(userId);
+  const memoryText = await formatMemoriesForPrompt(userId);
 
   const contextBlock = JSON.stringify({
     today: context.today,
@@ -171,7 +173,7 @@ Rules:
 - Never invent or guess task names, counts, or deadlines not present in the context.
 - If the user has 0 tasks or 0 overdue tasks, state that clearly.
 - Give practical, actionable advice based on priorities, overdue items, and blockers.`,
-      userPrompt: `User Context:\n${contextBlock}\n\nRecent Conversation:\n${historyText}\n\nUser Question: ${message}`,
+      userPrompt: `User Context:\n${contextBlock}\n\nUser Saved Memories:\n${memoryText || 'None'}\n\nRecent Conversation:\n${historyText}\n\nUser Question: ${message}`,
       temperature: 0.3,
       maxTokens: 700
     });

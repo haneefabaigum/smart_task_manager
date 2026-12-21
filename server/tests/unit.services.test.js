@@ -6,6 +6,8 @@ const {
 } = require('../src/services/ai/scheduling.service');
 const { evaluateTaskRisk } = require('../src/services/ai/risk-prediction.service');
 const { buildFallbackRecommendation } = require('../src/services/ai/productivity.service');
+const { buildTwinSummaryFallback } = require('../src/services/ai/twin.service');
+const { buildDeterministicReplan } = require('../src/services/ai/replan.service');
 
 describe('WorkSphere AI Unit Tests', () => {
   test('calculateTaskPriority scores critical blocking task and handles completed/missing deadlines', () => {
@@ -98,5 +100,35 @@ describe('WorkSphere AI Unit Tests', () => {
     });
     expect(rec).toContain('2 overdue');
     expect(rec).toContain('DSA');
+  });
+
+  test('buildTwinSummaryFallback summarizes personal peak day and velocity', () => {
+    const summary = buildTwinSummaryFallback({
+      completedCount: 6,
+      peakDay: 'Monday',
+      peakTimeWindow: 'Morning (05:00–11:59)',
+      weeklyVelocity: 0.86,
+      topCategory: 'DSA'
+    });
+    expect(summary).toContain('Monday');
+    expect(summary).toContain('0.86');
+    expect(summary).toContain('DSA');
+  });
+
+  test('buildDeterministicReplan reschedules overdue tasks into open slots respecting dependencies', () => {
+    const baseDate = new Date('2026-12-21T10:00:00');
+    const overdue = [
+      { id: 1, title: 'Prereq', priority: 'low', due_date: '2026-12-19' },
+      { id: 2, title: 'Dependent', priority: 'high', due_date: '2026-12-20' }
+    ];
+    const proposals = buildDeterministicReplan(
+      overdue,
+      overdue,
+      [{ task_id: 2, depends_on_task_id: 1 }],
+      { baseDate, maxTasksPerDay: 1 }
+    );
+    expect(proposals).toHaveLength(2);
+    expect(proposals[0].newDueDate >= '2026-12-21').toBe(true);
+    expect(proposals[1].newDueDate > proposals[0].newDueDate).toBe(true);
   });
 });

@@ -301,5 +301,77 @@ export const api = {
       throw new Error(err.error || 'Failed to update user role');
     }
     return res.json();
+  },
+
+  async getMemories() {
+    const res = await fetch(`${API_URL}/api/ai/memories`, {
+      headers: getHeaders()
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to load AI memories');
+    }
+    return res.json();
+  },
+
+  async addMemory(content: string, category: 'preference' | 'goal' | 'schedule' | 'context' = 'preference') {
+    const res = await fetch(`${API_URL}/api/ai/memories`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({ content, category })
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to save AI memory');
+    }
+    return res.json();
+  },
+
+  async deleteMemory(id: number) {
+    const res = await fetch(`${API_URL}/api/ai/memories/${id}`, {
+      method: 'DELETE',
+      headers: getHeaders()
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to delete AI memory');
+    }
+    return res.json();
+  },
+
+  async getProductivityTwin() {
+    const res = await fetch(`${API_URL}/api/ai/productivity-twin`, {
+      headers: getHeaders()
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to load AI Productivity Twin');
+    }
+    return res.json();
+  },
+
+  async proposeAutoReplan() {
+    const res = await fetch(`${API_URL}/api/ai/auto-replan`, {
+      method: 'POST',
+      headers: getHeaders()
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to generate auto-replan');
+    }
+    return res.json();
+  },
+
+  async applyAutoReplan(updates: { taskId: number; newDueDate: string }[]) {
+    const res = await fetch(`${API_URL}/api/ai/apply-replan`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({ updates })
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to apply replan');
+    }
+    return res.json();
   }
 };

@@ -13,6 +13,7 @@ import PlanSheet from './components/PlanSheet';
 import SmartSchedule from './components/SmartSchedule';
 import AiAssistant from './components/AiAssistant';
 import InsightsDashboard from './components/InsightsDashboard';
+import ProductivityTwin from './components/ProductivityTwin';
 import DeadlineRiskRadar from './components/DeadlineRiskRadar';
 import KanbanBoard from './components/KanbanBoard';
 import EditTaskModal from './components/EditTaskModal';
@@ -52,6 +53,7 @@ const SECTION_TITLES: Record<NavSection, string> = {
   prioritize: '🎯 Smart Prioritization',
   schedule: '🕒 Smart Daily Schedule',
   assistant: '🤖 AI Productivity Assistant',
+  twin: '🧬 AI Productivity Twin',
   insights: '📊 Productivity Insights',
   risks: '⚠️ Deadline Risk Radar',
   'plan-sheet': '📅 30-Day Plan Sheet',
@@ -117,6 +119,35 @@ function TaskDashboard({
   const todoCount = tasks.filter((t: Task) => t.status === 'todo').length;
   const inProgressCount = tasks.filter((t: Task) => t.status === 'in-progress').length;
   const doneCount = tasks.filter((t: Task) => t.status === 'done').length;
+
+  const renderAddTaskCard = () => (
+    <div className="card add-task">
+      <h3>➕ Add New Task</h3>
+      <div className="add-task-row">
+        <input
+          type="text"
+          placeholder="Task title"
+          value={title}
+          onFocus={() => {
+            if (!token) onRequireAuth();
+          }}
+          onChange={(e) => setTitle(e.target.value)}
+        />
+        <input
+          type="text"
+          placeholder="Description (optional)"
+          value={description}
+          onFocus={() => {
+            if (!token) onRequireAuth();
+          }}
+          onChange={(e) => setDescription(e.target.value)}
+        />
+        <button onClick={addTask} disabled={loading}>
+          {loading ? 'Adding...' : 'Add Task'}
+        </button>
+      </div>
+    </div>
+  );
 
   const renderTaskList = () => (
     <div className="board">
@@ -313,6 +344,7 @@ function TaskDashboard({
               </div>
 
               <div className="container">
+                {renderAddTaskCard()}
                 <div className="toolbar">
                   <strong>Recent Tasks</strong>
                   <button type="button" className="btn-small" onClick={() => setActiveSection('board')}>
@@ -339,32 +371,7 @@ function TaskDashboard({
 
           {activeSection === 'board' && (
             <div className="container">
-              <div className="card add-task">
-                <h3>➕ Add New Task</h3>
-                <div className="add-task-row">
-                  <input
-                    type="text"
-                    placeholder="Task title"
-                    value={title}
-                    onFocus={() => {
-                      if (!token) onRequireAuth();
-                    }}
-                    onChange={(e) => setTitle(e.target.value)}
-                  />
-                  <input
-                    type="text"
-                    placeholder="Description (optional)"
-                    value={description}
-                    onFocus={() => {
-                      if (!token) onRequireAuth();
-                    }}
-                    onChange={(e) => setDescription(e.target.value)}
-                  />
-                  <button onClick={addTask} disabled={loading}>
-                    {loading ? 'Adding...' : 'Add Task'}
-                  </button>
-                </div>
-              </div>
+              {renderAddTaskCard()}
 
               <div className="toolbar">
                 <div className="filters">
@@ -465,6 +472,15 @@ function TaskDashboard({
             </div>
           )}
 
+          {activeSection === 'twin' && (
+            <div className="container">
+              <ProductivityTwin
+                isAuthenticated={Boolean(token)}
+                onRequireAuth={onRequireAuth}
+              />
+            </div>
+          )}
+
           {activeSection === 'insights' && (
             <div className="container">
               <InsightsDashboard
@@ -488,6 +504,7 @@ function TaskDashboard({
               <PlanSheet
                 tasks={tasks}
                 onUpdateStatus={(id, status) => updateTask(id, { status })}
+                onTasksUpdated={fetchTasks}
                 isAuthenticated={Boolean(token)}
                 onRequireAuth={onRequireAuth}
               />

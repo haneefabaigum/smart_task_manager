@@ -8,6 +8,12 @@ interface ChatMessage {
   content: string;
 }
 
+interface MemoryItem {
+  id: number;
+  content: string;
+  category: string;
+}
+
 interface AiAssistantProps {
   isAuthenticated: boolean;
   onRequireAuth: () => void;
@@ -27,6 +33,11 @@ export default function AiAssistant({ isAuthenticated, onRequireAuth }: AiAssist
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
 
+  const [memories, setMemories] = useState<MemoryItem[]>([]);
+  const [showMemory, setShowMemory] = useState(false);
+  const [memoryInput, setMemoryInput] = useState('');
+  const [memoryCategory, setMemoryCategory] = useState<'preference' | 'goal' | 'schedule' | 'context'>('preference');
+
   useEffect(() => {
     if (!isAuthenticated) return;
     api
@@ -36,7 +47,43 @@ export default function AiAssistant({ isAuthenticated, onRequireAuth }: AiAssist
         if (Array.isArray(data.messages)) setMessages(data.messages);
       })
       .catch(() => {});
+
+    api
+      .getMemories()
+      .then((data) => {
+        if (Array.isArray(data.memories)) setMemories(data.memories);
+      })
+      .catch(() => {});
   }, [isAuthenticated]);
+
+  const handleAddMemory = async () => {
+    if (!isAuthenticated) {
+      onRequireAuth();
+      return;
+    }
+    if (memoryInput.trim().length < 3) {
+      toast.error('Enter at least 3 characters for memory.');
+      return;
+    }
+    try {
+      const res = await api.addMemory(memoryInput.trim(), memoryCategory);
+      setMemories((prev) => [res.memory, ...prev]);
+      setMemoryInput('');
+      toast.success('Memory saved! AI will use this context.');
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to save memory');
+    }
+  };
+
+  const handleDeleteMemory = async (id: number) => {
+    try {
+      await api.deleteMemory(id);
+      setMemories((prev) => prev.filter((m) => m.id !== id));
+      toast.success('Memory removed');
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to remove memory');
+    }
+  };
 
   const sendMessage = async (textToSend?: string) => {
     if (!isAuthenticated) {
@@ -75,12 +122,75 @@ export default function AiAssistant({ isAuthenticated, onRequireAuth }: AiAssist
       <div className="toolbar">
         <div>
           <strong>🤖 WorkSphere AI Productivity Assistant</strong>
-          <p className="ai-muted-text">Grounded in your real tasks, priorities, deadlines, and blockers.</p>
+          <p className="ai-muted-text">Grounded in your real tasks, priorities, deadlines, and Knowledge Memory.</p>
         </div>
-        <button type="button" className="btn-secondary btn-inline" onClick={handleNewChat}>
-          + New Chat
-        </button>
+        <div style={{ display: 'flex', gap: '8px' }}>
+          <button
+            type="button"
+            className="btn-secondary btn-inline"
+            onClick={() => setShowMemory((prev) => !prev)}
+          >
+            🧠 Memory ({memories.length})
+          </button>
+          <button type="button" className="btn-secondary btn-inline" onClick={handleNewChat}>
+            + New Chat
+          </button>
+        </div>
       </div>
+
+      {showMemory && (
+        <div className="ai-review-box" style={{ margin: '14px 24px 0' }}>
+          <div className="ai-review-header">
+            <h4>🧠 AI Knowledge Memory</h4>
+            <span className="ai-muted-text">Persisted across Assistant, Plan Generator, and Smart Schedule</span>
+          </div>
+          <div className="ai-subtask-row" style={{ marginBottom: '10px' }}>
+            <input
+              type="text"
+              placeholder="e.g., I can study 2 hours on weekdays and 5 hours on weekends"
+              value={memoryInput}
+              onFocus={() => {
+                if (!isAuthenticated) onRequireAuth();
+              }}
+              onChange={(e) => setMemoryInput(e.target.value)}
+              className="modal-input"
+              style={{ flex: 1, minWidth: '200px' }}
+            />
+            <select
+              value={memoryCategory}
+              onChange={(e) => setMemoryCategory(e.target.value as any)}
+              className="select-input"
+            >
+              <option value="preference">preference</option>
+              <option value="schedule">schedule</option>
+              <option value="goal">goal</option>
+              <option value="context">context</option>
+            </select>
+            <button type="button" className="btn-small" onClick={handleAddMemory}>
+              Save Memory
+            </button>
+          </div>
+          {memories.length === 0 ? (
+            <p className="ai-muted-text">No memories saved yet.</p>
+          ) : (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+              {memories.map((m) => (
+                <span key={m.id} className="pill pill-muted" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                  <span>[{m.category}] {m.content}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteMemory(m.id)}
+                    style={{ background: 'none', border: 'none', color: '#f87171', cursor: 'pointer', fontWeight: 700 }}
+                    title="Delete memory"
+                  >
+                    ✕
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="assistant-prompts">
         {QUICK_PROMPTS.map((prompt) => (

@@ -20,6 +20,12 @@ router.post('/assistant', aiController.assistantChat);
 router.get('/assistant/history', aiController.getAssistantHistory);
 router.get('/productivity-insights', aiController.productivityInsights);
 router.get('/deadline-risks', aiController.deadlineRisks);
+router.get('/memories', aiController.listMemories);
+router.post('/memories', aiController.createMemory);
+router.delete('/memories/:id', aiController.removeMemory);
+router.get('/productivity-twin', aiController.productivityTwin);
+router.post('/auto-replan', aiController.autoReplan);
+router.post('/apply-replan', aiController.applyReplan);
 
 module.exports = router;
 module.exports.setIo = aiController.setIo;

@@ -104,6 +104,26 @@ const assistantInputSchema = z.object({
   conversationId: z.coerce.number().int().positive().nullable().optional()
 });
 
+const memoryInputSchema = z.object({
+  content: z
+    .string({ required_error: 'Memory content is required' })
+    .trim()
+    .min(3, 'Memory must be at least 3 characters')
+    .max(300, 'Memory must be at most 300 characters'),
+  category: z.enum(['preference', 'goal', 'schedule', 'context']).optional().default('preference')
+});
+
+const applyReplanInputSchema = z.object({
+  updates: z
+    .array(
+      z.object({
+        taskId: z.coerce.number().int().positive(),
+        newDueDate: z.string().regex(isoDateRegex, 'newDueDate must be YYYY-MM-DD')
+      })
+    )
+    .min(1, 'At least one replan update is required')
+});
+
 module.exports = {
   generateTasksInputSchema,
   generatedPlanSchema,
@@ -114,5 +134,7 @@ module.exports = {
   generateScheduleInputSchema,
   scheduleBlockSchema,
   saveScheduleInputSchema,
-  assistantInputSchema
+  assistantInputSchema,
+  memoryInputSchema,
+  applyReplanInputSchema
 };

@@ -6,7 +6,9 @@ const {
   saveBreakdownInputSchema,
   generateScheduleInputSchema,
   saveScheduleInputSchema,
-  assistantInputSchema
+  assistantInputSchema,
+  memoryInputSchema,
+  applyReplanInputSchema
 } = require('../validators/ai.validator');
 const {
   generateTaskPlan,
@@ -28,6 +30,16 @@ const {
 } = require('../services/ai/assistant.service');
 const { getProductivityInsights } = require('../services/ai/productivity.service');
 const { analyzeDeadlineRisks } = require('../services/ai/risk-prediction.service');
+const {
+  getUserMemories,
+  addUserMemory,
+  deleteUserMemory
+} = require('../services/ai/memory.service');
+const { getProductivityTwin } = require('../services/ai/twin.service');
+const {
+  proposeAutoReplan,
+  applyAutoReplan
+} = require('../services/ai/replan.service');
 const { AiProviderError } = require('../services/ai/ai-provider.service');
 
 let io;
@@ -248,6 +260,89 @@ async function deadlineRisks(req, res) {
   }
 }
 
+async function listMemories(req, res) {
+  try {
+    const memories = await getUserMemories(req.user.id);
+    return res.status(200).json({ memories });
+  } catch (err) {
+    return handleControllerError(res, err, 'Failed to load AI memories');
+  }
+}
+
+async function createMemory(req, res) {
+  const parsed = memoryInputSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      error: parsed.error.issues[0]?.message || 'Invalid memory input'
+    });
+  }
+  try {
+    const memory = await addUserMemory(req.user.id, parsed.data);
+    return res.status(201).json({ memory });
+  } catch (err) {
+    return handleControllerError(res, err, 'Failed to save AI memory');
+  }
+}
+
+async function removeMemory(req, res) {
+  const memoryId = parseInt(req.params.id, 10);
+  if (!Number.isInteger(memoryId) || memoryId <= 0) {
+    return res.status(400).json({ error: 'Valid memory ID is required' });
+  }
+  try {
+    const result = await deleteUserMemory(req.user.id, memoryId);
+    return res.status(200).json(result);
+  } catch (err) {
+    return handleControllerError(res, err, 'Failed to delete AI memory');
+  }
+}
+
+async function productivityTwin(req, res) {
+  try {
+    const result = await getProductivityTwin(req.user.id);
+    return res.status(200).json(result);
+  } catch (err) {
+    return handleControllerError(res, err, 'Failed to build productivity twin');
+  }
+}
+
+async function autoReplan(req, res) {
+  try {
+    const result = await proposeAutoReplan(req.user.id);
+    return res.status(200).json(result);
+  } catch (err) {
+    return handleControllerError(res, err, 'Failed to generate auto-replan');
+  }
+}
+
+async function applyReplan(req, res) {
+  const parsed = applyReplanInputSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      error: parsed.error.issues[0]?.message || 'Invalid replan payload'
+    });
+  }
+
+  try {
+    const result = await applyAutoReplan(req.user.id, parsed.data.updates);
+
+    if (io) {
+      const allTasks = await pool.query(
+        'SELECT * FROM tasks WHERE user_id = $1 ORDER BY created_at DESC',
+        [req.user.id]
+      );
+      io.to(`user:${req.user.id}`).emit('tasks-updated', allTasks.rows);
+    }
+
+    return res.status(200).json({
+      message: `Rescheduled ${result.updatedTasks.length} task(s).`,
+      ...result
+    });
+  } catch (err) {
+    return handleControllerError(res, err, 'Failed to apply replan');
+  }
+}
+
 module.exports = {
   setIo,
   generateTasks,
@@ -261,5 +356,11 @@ module.exports = {
   assistantChat,
   getAssistantHistory,
   productivityInsights,
-  deadlineRisks
+  deadlineRisks,
+  listMemories,
+  createMemory,
+  removeMemory,
+  productivityTwin,
+  autoReplan,
+  applyReplan
 };

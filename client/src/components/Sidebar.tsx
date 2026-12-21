@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 
-export type NavSection = 'overview' | 'ai-generator' | 'board' | 'prioritize' | 'schedule' | 'assistant' | 'insights' | 'risks' | 'plan-sheet' | 'admin' | 'about';
+export type NavSection = 'overview' | 'ai-generator' | 'board' | 'prioritize' | 'schedule' | 'assistant' | 'twin' | 'insights' | 'risks' | 'plan-sheet' | 'admin' | 'about';
 
 interface SidebarProps {
   activeSection: NavSection;
@@ -24,6 +24,7 @@ const NAV_ITEMS: { id: NavSection; icon: string; label: string }[] = [
   { id: 'prioritize', icon: '🎯', label: 'Smart Prioritization' },
   { id: 'schedule', icon: '🕒', label: 'Smart Schedule' },
   { id: 'assistant', icon: '🤖', label: 'AI Assistant Chat' },
+  { id: 'twin', icon: '🧬', label: 'Productivity Twin' },
   { id: 'insights', icon: '📊', label: 'Productivity Insights' },
   { id: 'risks', icon: '⚠️', label: 'Deadline Risk Radar' },
   { id: 'plan-sheet', icon: '📅', label: '30-Day Plan Sheet' },

@@ -4,6 +4,7 @@ const { generateCompletion } = require('./ai-provider.service');
 const { calculateTaskPriority } = require('./prioritization.service');
 const { scheduleBlockSchema } = require('../../validators/ai.validator');
 const { logAiUsage } = require('./task-generation.service');
+const { formatMemoriesForPrompt } = require('./memory.service');
 
 const aiScheduleOutputSchema = z.object({
   blocks: z.array(scheduleBlockSchema).min(1)
@@ -184,6 +185,7 @@ async function generateSmartSchedule(userId, { scheduleDate, availableHours, sta
   // Try AI-assisted ordering/scheduling within exact bounds, then validate deterministically
   let blocks = null;
   let source = 'deterministic';
+  const memoryText = await formatMemoriesForPrompt(userId);
 
   try {
     const taskListText = pendingTasks
@@ -216,7 +218,7 @@ Rules:
 - Never overlap blocks.
 - Include 10-15 min break blocks between long tasks.
 - Use taskId: null for breaks.`,
-      userPrompt: `Instruction: ${instruction || 'Optimize my day'}\nPending tasks:\n${taskListText}`,
+      userPrompt: `Instruction: ${instruction || 'Optimize my day'}${memoryText ? `\nUser Preferences:\n${memoryText}` : ''}\nPending tasks:\n${taskListText}`,
       expectJson: true,
       schema: aiScheduleOutputSchema,
       temperature: 0.2,
