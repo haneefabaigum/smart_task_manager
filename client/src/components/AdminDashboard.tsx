@@ -53,13 +53,11 @@ export default function AdminDashboard({ isAuthenticated, onRequireAuth }: Admin
   if (forbidden) {
     return (
       <div className="plan-sheet-empty">
-        <h4>🔒 Admin Access Required</h4>
+        <h4>🚫 Access Denied</h4>
         <p>
-          Your account currently has the standard <strong>user</strong> role. To grant yourself admin access in PostgreSQL, run:
+          You do not have administrator permissions to access the Admin Control Panel.
+          Please contact your workspace administrator if you need access.
         </p>
-        <code style={{ display: 'inline-block', padding: '8px 12px', background: '#1e293b', borderRadius: '8px', fontSize: '12px', color: '#a5b4fc' }}>
-          UPDATE users SET role = &apos;admin&apos; WHERE email = &apos;your-email@example.com&apos;;
-        </code>
       </div>
     );
   }
