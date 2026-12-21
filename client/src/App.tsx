@@ -18,6 +18,7 @@ import DeadlineRiskRadar from './components/DeadlineRiskRadar';
 import KanbanBoard from './components/KanbanBoard';
 import EditTaskModal from './components/EditTaskModal';
 import AdminDashboard from './components/AdminDashboard';
+import CommandPalette from './components/CommandPalette';
 import AboutProject from './components/AboutProject';
 
 interface Task {
@@ -91,6 +92,18 @@ function TaskDashboard({
   const [activeSection, setActiveSection] = useState<NavSection>('overview');
   const [boardLayout, setBoardLayout] = useState<'list' | 'kanban'>('kanban');
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     const saved = localStorage.getItem('worksphere_theme');
     return saved === 'light' ? 'light' : 'dark';
@@ -283,6 +296,14 @@ function TaskDashboard({
           </div>
 
           <div className="header-buttons">
+            <button
+              type="button"
+              className="btn-nav-outline-dark"
+              onClick={() => setCommandOpen(true)}
+              title="Open Quick Command Palette (Ctrl+K)"
+            >
+              ⌘K Quick Jump
+            </button>
             {token ? (
               <>
                 <span className="user-name-dark">👋 {user?.username || 'User'}</span>
@@ -527,6 +548,12 @@ function TaskDashboard({
           )}
         </main>
       </div>
+      <CommandPalette
+        isOpen={commandOpen}
+        onClose={() => setCommandOpen(false)}
+        onSelectSection={setActiveSection}
+        onToggleTheme={toggleTheme}
+      />
     </div>
   );
 }

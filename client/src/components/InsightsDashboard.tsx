@@ -10,7 +10,8 @@ import {
   Tooltip,
   PieChart,
   Pie,
-  Cell
+  Cell,
+  Legend
 } from 'recharts';
 import { api } from '../services/api';
 
@@ -101,8 +102,10 @@ export default function InsightsDashboard({ isAuthenticated, onRequireAuth }: In
             <span className="stat-value">{metrics.overdueTasks}</span>
           </div>
           <div className="stat-card">
-            <span className="stat-label">Avg Completion</span>
-            <span className="stat-value">{metrics.avgCompletionHours}h</span>
+            <span className="stat-label">Focus Hours (Done / Left)</span>
+            <span className="stat-value" style={{ fontSize: '20px' }}>
+              {metrics.focusHours?.completed ?? 0}h / {metrics.focusHours?.pending ?? 0}h
+            </span>
           </div>
         </div>
 
@@ -154,6 +157,25 @@ export default function InsightsDashboard({ isAuthenticated, onRequireAuth }: In
             )}
           </div>
         </div>
+
+        {metrics.categoryPerformance && metrics.categoryPerformance.length > 0 && (
+          <div className="about-card" style={{ marginBottom: '14px' }}>
+            <h4>📁 Category Performance (Completed vs Pending)</h4>
+            <div style={{ width: '100%', height: 240 }}>
+              <ResponsiveContainer>
+                <BarChart data={metrics.categoryPerformance}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
+                  <XAxis dataKey="category" stroke="#94a3b8" fontSize={11} />
+                  <YAxis stroke="#94a3b8" fontSize={11} allowDecimals={false} />
+                  <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', color: '#f8fafc' }} />
+                  <Legend />
+                  <Bar dataKey="completed" stackId="a" fill="#34d399" name="Completed" />
+                  <Bar dataKey="pending" stackId="a" fill="#6366f1" name="Pending" />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        )}
 
         <div className="about-card">
           <h4>⏳ Frequently Delayed Categories</h4>

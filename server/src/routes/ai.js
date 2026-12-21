@@ -26,6 +26,7 @@ router.delete('/memories/:id', aiController.removeMemory);
 router.get('/productivity-twin', aiController.productivityTwin);
 router.post('/auto-replan', aiController.autoReplan);
 router.post('/apply-replan', aiController.applyReplan);
+router.post('/multi-agent-plan', aiController.multiAgentPlan);
 
 module.exports = router;
 module.exports.setIo = aiController.setIo;

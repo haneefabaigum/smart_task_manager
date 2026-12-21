@@ -124,4 +124,68 @@ describe('WorkSphere AI API Integration Tests (Mocked DB & AI)', () => {
       [42]
     );
   });
+
+  test('Security headers (helmet) are applied and non-admin receives 403 on /api/admin/overview', async () => {
+    pool.query.mockResolvedValueOnce({ rows: [{ role: 'user' }] });
+
+    const res = await request(app)
+      .get('/api/admin/overview')
+      .set('Authorization', `Bearer ${userToken}`);
+
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.status).toBe(403);
+  });
+
+  test('POST /api/ai/multi-agent-plan runs Planner, Prioritizer, Scheduler, and Critic agents', async () => {
+    generateCompletion.mockResolvedValueOnce({
+      provider: 'gemini',
+      model: 'gemini-flash-lite-latest',
+      usage: { promptTokens: 40, completionTokens: 100, totalTokens: 140 },
+      data: {
+        mainTask: {
+          title: 'Cloud Project',
+          description: 'Deploy app',
+          category: 'Engineering',
+          priority: 'high',
+          estimatedMinutes: 240,
+          suggestedStartDate: '2026-12-21',
+          suggestedDueDate: '2026-12-25'
+        },
+        subtasks: [
+          {
+            title: 'Build API',
+            description: 'Express routes',
+            priority: 'high',
+            estimatedMinutes: 60,
+            suggestedStartDate: '2026-12-21',
+            suggestedDueDate: '2026-12-22',
+            category: 'Backend',
+            dependsOnIndices: []
+          },
+          {
+            title: 'Deploy Frontend',
+            description: 'Vercel build',
+            priority: 'medium',
+            estimatedMinutes: 60,
+            suggestedStartDate: '2026-12-22',
+            suggestedDueDate: '2026-12-24',
+            category: 'Frontend',
+            dependsOnIndices: [0]
+          }
+        ]
+      }
+    });
+
+    pool.query.mockResolvedValue({ rows: [] });
+
+    const res = await request(app)
+      .post('/api/ai/multi-agent-plan')
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ goal: 'Build and deploy a cloud project', dailyHours: 4 });
+
+    expect(res.status).toBe(200);
+    expect(res.body.pipelineTrace).toHaveLength(4);
+    expect(res.body.criticReview.approved).toBe(true);
+    expect(res.body.dayOneSchedule.length).toBeGreaterThanOrEqual(2);
+  });
 });

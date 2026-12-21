@@ -8,7 +8,8 @@ const {
   saveScheduleInputSchema,
   assistantInputSchema,
   memoryInputSchema,
-  applyReplanInputSchema
+  applyReplanInputSchema,
+  multiAgentInputSchema
 } = require('../validators/ai.validator');
 const {
   generateTaskPlan,
@@ -40,6 +41,7 @@ const {
   proposeAutoReplan,
   applyAutoReplan
 } = require('../services/ai/replan.service');
+const { runMultiAgentPipeline } = require('../services/ai/multi-agent.service');
 const { AiProviderError } = require('../services/ai/ai-provider.service');
 
 let io;
@@ -343,6 +345,22 @@ async function applyReplan(req, res) {
   }
 }
 
+async function multiAgentPlan(req, res) {
+  const parsed = multiAgentInputSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      error: parsed.error.issues[0]?.message || 'Invalid multi-agent input'
+    });
+  }
+
+  try {
+    const result = await runMultiAgentPipeline(req.user.id, parsed.data);
+    return res.status(200).json(result);
+  } catch (err) {
+    return handleControllerError(res, err, 'Failed to run multi-agent pipeline');
+  }
+}
+
 module.exports = {
   setIo,
   generateTasks,
@@ -362,5 +380,6 @@ module.exports = {
   removeMemory,
   productivityTwin,
   autoReplan,
-  applyReplan
+  applyReplan,
+  multiAgentPlan
 };

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { toast } from 'react-hot-toast';
 import { api, ScheduleBlock } from '../services/api';
+import { buildGoogleCalendarUrl, downloadScheduleIcs } from '../utils/calendarExport';
 
 interface SmartScheduleProps {
   isAuthenticated: boolean;
@@ -186,6 +187,24 @@ export default function SmartSchedule({ isAuthenticated, onRequireAuth }: SmartS
                     <span className={`pill ${block.type === 'break' ? 'pill-muted' : 'pill-status-in-progress'}`}>
                       {block.type}
                     </span>
+                    {block.type === 'task' && (
+                      <a
+                        href={buildGoogleCalendarUrl({
+                          title: block.title,
+                          description: block.reason,
+                          date: scheduleDate,
+                          startTime: block.startTime,
+                          endTime: block.endTime
+                        })}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn-secondary btn-small"
+                        style={{ textDecoration: 'none' }}
+                        title="Add to Google Calendar"
+                      >
+                        📅 GCal
+                      </a>
+                    )}
                     <button
                       type="button"
                       className="delete-btn btn-inline"
@@ -204,6 +223,13 @@ export default function SmartSchedule({ isAuthenticated, onRequireAuth }: SmartS
             <div className="ai-review-actions">
               <button type="button" className="btn-primary" onClick={handleSave} disabled={saving}>
                 {saving ? 'Saving...' : 'Save Schedule'}
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => downloadScheduleIcs(scheduleDate, blocks)}
+              >
+                ⬇ Export .ics (Google / Outlook)
               </button>
             </div>
           </>

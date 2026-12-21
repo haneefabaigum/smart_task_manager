@@ -100,6 +100,37 @@ async function getProductivityInsights(userId) {
     [userId]
   );
 
+  // Advanced Analytics: category efficiency + priority distribution + estimated focus hours
+  const [categoryStatsRes, priorityDistRes, focusHoursRes] = await Promise.all([
+    pool.query(
+      `SELECT
+         COALESCE(NULLIF(TRIM(category), ''), 'General') AS category,
+         COUNT(*) FILTER (WHERE status = 'done')::int AS completed,
+         COUNT(*) FILTER (WHERE status <> 'done')::int AS pending
+       FROM tasks
+       WHERE user_id = $1
+       GROUP BY COALESCE(NULLIF(TRIM(category), ''), 'General')
+       ORDER BY (COUNT(*)) DESC
+       LIMIT 6`,
+      [userId]
+    ),
+    pool.query(
+      `SELECT priority, COUNT(*)::int AS count
+       FROM tasks
+       WHERE user_id = $1
+       GROUP BY priority`,
+      [userId]
+    ),
+    pool.query(
+      `SELECT
+         ROUND(COALESCE(SUM(estimated_minutes) FILTER (WHERE status = 'done'), 0) / 60.0, 1) AS completed_hours,
+         ROUND(COALESCE(SUM(estimated_minutes) FILTER (WHERE status <> 'done'), 0) / 60.0, 1) AS pending_hours
+       FROM tasks
+       WHERE user_id = $1`,
+      [userId]
+    )
+  ]);
+
   const metrics = {
     totalTasks,
     completedTasks,
@@ -109,7 +140,13 @@ async function getProductivityInsights(userId) {
     avgCompletionHours,
     weeklyTrend,
     delayedCategories,
-    statusBreakdown: statusRes.rows
+    statusBreakdown: statusRes.rows,
+    categoryPerformance: categoryStatsRes.rows,
+    priorityDistribution: priorityDistRes.rows,
+    focusHours: {
+      completed: Number(focusHoursRes.rows[0]?.completed_hours || 0),
+      pending: Number(focusHoursRes.rows[0]?.pending_hours || 0)
+    }
   };
 
   let recommendation;

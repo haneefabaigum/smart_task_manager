@@ -10,11 +10,15 @@ interface AiTaskGeneratorProps {
 
 export default function AiTaskGenerator({ onPlanSaved, isAuthenticated, onRequireAuth }: AiTaskGeneratorProps) {
   const [goal, setGoal] = useState('');
+  const [useMultiAgent, setUseMultiAgent] = useState(true);
+  const [dailyHours, setDailyHours] = useState(4);
   const [generating, setGenerating] = useState(false);
   const [saving, setSaving] = useState(false);
   const [mainTask, setMainTask] = useState<GeneratedMainTask | null>(null);
   const [subtasks, setSubtasks] = useState<GeneratedSubtask[]>([]);
   const [skippedNotice, setSkippedNotice] = useState<string[]>([]);
+  const [pipelineTrace, setPipelineTrace] = useState<{ agent: string; status: string; detail: string }[]>([]);
+  const [criticReview, setCriticReview] = useState<{ approved: boolean; summary: string; totalEstimatedHours: number; warnings: string[] } | null>(null);
 
   const handleGenerate = async () => {
     if (!isAuthenticated) {
@@ -27,12 +31,25 @@ export default function AiTaskGenerator({ onPlanSaved, isAuthenticated, onRequir
     }
 
     setGenerating(true);
-    const toastId = toast.loading('Generating structured plan with AI...');
+    const toastId = toast.loading(
+      useMultiAgent ? 'Running 4-Agent AI Pipeline (Planner → Prioritizer → Scheduler → Critic)...' : 'Generating structured plan with AI...'
+    );
     try {
-      const plan = await api.generateAiPlan(goal.trim());
-      setMainTask(plan.mainTask);
-      setSubtasks(plan.subtasks);
-      setSkippedNotice(plan.duplicateTitlesSkipped || []);
+      if (useMultiAgent) {
+        const res = await api.runMultiAgentPlan(goal.trim(), dailyHours);
+        setMainTask(res.mainTask);
+        setSubtasks(res.subtasks);
+        setSkippedNotice(res.duplicateTitlesSkipped || []);
+        setPipelineTrace(res.pipelineTrace || []);
+        setCriticReview(res.criticReview || null);
+      } else {
+        const plan = await api.generateAiPlan(goal.trim());
+        setMainTask(plan.mainTask);
+        setSubtasks(plan.subtasks);
+        setSkippedNotice(plan.duplicateTitlesSkipped || []);
+        setPipelineTrace([]);
+        setCriticReview(null);
+      }
       toast.success('Plan ready! Review and edit before saving.', { id: toastId });
     } catch (err: any) {
       toast.error(err.message || 'Failed to generate AI plan', { id: toastId });
@@ -72,6 +89,8 @@ export default function AiTaskGenerator({ onPlanSaved, isAuthenticated, onRequir
       setMainTask(null);
       setSubtasks([]);
       setSkippedNotice([]);
+      setPipelineTrace([]);
+      setCriticReview(null);
       setGoal('');
       toast.success(res.message || 'AI plan saved!', { id: toastId });
     } catch (err: any) {
@@ -85,24 +104,72 @@ export default function AiTaskGenerator({ onPlanSaved, isAuthenticated, onRequir
     setMainTask(null);
     setSubtasks([]);
     setSkippedNotice([]);
+    setPipelineTrace([]);
+    setCriticReview(null);
   };
 
   return (
     <div className="card add-task">
-      <h3>✨ WorkSphere AI Task Generator</h3>
-      <input
-        type="text"
-        placeholder="e.g., Create a 15 days plan for my Amazon SDE interview (3 hrs/day)"
-        value={goal}
-        onFocus={() => {
-          if (!isAuthenticated) onRequireAuth();
-        }}
-        onChange={(e) => setGoal(e.target.value)}
-        disabled={generating || saving}
-      />
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
+        <h3 style={{ marginBottom: 0 }}>✨ WorkSphere AI Task Generator</h3>
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', color: 'var(--text-secondary)', cursor: 'pointer' }}>
+          <input
+            type="checkbox"
+            checked={useMultiAgent}
+            onChange={(e) => setUseMultiAgent(e.target.checked)}
+            style={{ width: 'auto', marginBottom: 0 }}
+          />
+          🤝 Multi-Agent Pipeline (4 Agents)
+        </label>
+      </div>
+      <div className="ai-subtask-row" style={{ marginBottom: '10px' }}>
+        <input
+          type="text"
+          placeholder="e.g., Create a 15 days plan for my Amazon SDE interview (3 hrs/day)"
+          value={goal}
+          onFocus={() => {
+            if (!isAuthenticated) onRequireAuth();
+          }}
+          onChange={(e) => setGoal(e.target.value)}
+          disabled={generating || saving}
+          style={{ flex: 1, marginBottom: 0 }}
+        />
+        {useMultiAgent && (
+          <input
+            type="number"
+            min={1}
+            max={16}
+            value={dailyHours}
+            onChange={(e) => setDailyHours(Number(e.target.value) || 4)}
+            title="Daily hours available"
+            style={{ width: '90px', marginBottom: 0 }}
+          />
+        )}
+      </div>
       <button onClick={handleGenerate} disabled={!goal.trim() || generating || saving}>
-        {generating ? 'Generating Plan...' : '✨ Generate Plan'}
+        {generating ? 'Running AI...' : useMultiAgent ? '🤝 Run Multi-Agent Pipeline' : '✨ Generate Plan'}
       </button>
+
+      {pipelineTrace.length > 0 && (
+        <div className="ai-review-box" style={{ marginTop: '14px' }}>
+          <div className="ai-review-header">
+            <h4>🤝 Multi-Agent Pipeline Trace</h4>
+            {criticReview && (
+              <span className={`pill ${criticReview.approved ? 'pill-priority-low' : 'pill-score-medium'}`}>
+                {criticReview.approved ? '✓ Critic Approved' : '⚠ Review Notes'} · {criticReview.totalEstimatedHours}h total
+              </span>
+            )}
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '8px' }}>
+            {pipelineTrace.map((step, i) => (
+              <div key={i} className="ai-subtask-card" style={{ padding: '10px' }}>
+                <strong style={{ fontSize: '12.5px' }}>{i + 1}. {step.agent}</strong>
+                <p className="ai-muted-text" style={{ marginTop: '4px' }}>{step.detail}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {mainTask && (
         <div className="ai-review-box">

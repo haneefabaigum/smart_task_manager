@@ -373,5 +373,18 @@ export const api = {
       throw new Error(err.error || 'Failed to apply replan');
     }
     return res.json();
+  },
+
+  async runMultiAgentPlan(goal: string, dailyHours = 4) {
+    const res = await fetch(`${API_URL}/api/ai/multi-agent-plan`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({ goal, dailyHours })
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to run multi-agent pipeline');
+    }
+    return res.json();
   }
 };

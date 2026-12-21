@@ -124,6 +124,15 @@ const applyReplanInputSchema = z.object({
     .min(1, 'At least one replan update is required')
 });
 
+const multiAgentInputSchema = z.object({
+  goal: z
+    .string({ required_error: 'Goal description is required' })
+    .trim()
+    .min(5, 'Goal must be at least 5 characters')
+    .max(1000, 'Goal must be at most 1000 characters'),
+  dailyHours: z.coerce.number().min(1).max(16).optional().default(4)
+});
+
 module.exports = {
   generateTasksInputSchema,
   generatedPlanSchema,
@@ -136,5 +145,6 @@ module.exports = {
   saveScheduleInputSchema,
   assistantInputSchema,
   memoryInputSchema,
-  applyReplanInputSchema
+  applyReplanInputSchema,
+  multiAgentInputSchema
 };
