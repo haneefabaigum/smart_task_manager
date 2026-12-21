@@ -27,6 +27,8 @@ router.get('/productivity-twin', aiController.productivityTwin);
 router.post('/auto-replan', aiController.autoReplan);
 router.post('/apply-replan', aiController.applyReplan);
 router.post('/multi-agent-plan', aiController.multiAgentPlan);
+router.post('/autonomous-run', aiController.autonomousRun);
+router.get('/predictive-briefing', aiController.predictiveBriefing);
 
 module.exports = router;
 module.exports.setIo = aiController.setIo;

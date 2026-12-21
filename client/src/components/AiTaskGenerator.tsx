@@ -8,6 +8,21 @@ interface AiTaskGeneratorProps {
   onRequireAuth: () => void;
 }
 
+const STARTER_TEMPLATES = [
+  {
+    label: '💼 Amazon SDE 15-Day Prep',
+    goal: 'Create a 15 days plan for my Amazon SDE interview, 3 hours daily'
+  },
+  {
+    label: '🚀 Full-Stack Portfolio App',
+    goal: 'Build and deploy a full-stack SaaS web application in 14 days'
+  },
+  {
+    label: '📚 Exam Study Sprint',
+    goal: 'Prepare for computer science semester exams in 10 days, 4 hours daily'
+  }
+];
+
 export default function AiTaskGenerator({ onPlanSaved, isAuthenticated, onRequireAuth }: AiTaskGeneratorProps) {
   const [goal, setGoal] = useState('');
   const [useMultiAgent, setUseMultiAgent] = useState(true);
@@ -149,6 +164,26 @@ export default function AiTaskGenerator({ onPlanSaved, isAuthenticated, onRequir
       <button onClick={handleGenerate} disabled={!goal.trim() || generating || saving}>
         {generating ? 'Running AI...' : useMultiAgent ? '🤝 Run Multi-Agent Pipeline' : '✨ Generate Plan'}
       </button>
+
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '10px' }}>
+        {STARTER_TEMPLATES.map((tpl) => (
+          <button
+            key={tpl.label}
+            type="button"
+            className="prompt-chip"
+            style={{ width: 'auto' }}
+            onClick={() => {
+              if (!isAuthenticated) {
+                onRequireAuth();
+                return;
+              }
+              setGoal(tpl.goal);
+            }}
+          >
+            {tpl.label}
+          </button>
+        ))}
+      </div>
 
       {pipelineTrace.length > 0 && (
         <div className="ai-review-box" style={{ marginTop: '14px' }}>

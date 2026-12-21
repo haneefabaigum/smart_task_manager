@@ -85,6 +85,28 @@ export default function PlanSheet({
       setApplying(false);
     }
   };
+
+  const handleExportCsv = () => {
+    const header = ['Day/Date', 'Title', 'Category', 'Priority', 'EstMinutes', 'Status'];
+    const rows = tasks.map((t) => [
+      formatDateOnly(t.due_date || t.start_date) || 'Unscheduled',
+      `"${String(t.title || '').replace(/"/g, '""')}"`,
+      `"${String(t.category || 'General').replace(/"/g, '""')}"`,
+      t.priority,
+      t.estimated_minutes ?? '',
+      t.status
+    ]);
+    const csv = [header.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'worksphere-30-day-plan.csv';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
   if (!isAuthenticated) {
     return (
       <div className="plan-sheet-empty">
@@ -173,9 +195,14 @@ export default function PlanSheet({
             Window: {today.toISOString().slice(0, 10)} → {windowEnd.toISOString().slice(0, 10)} · {scheduled.length} scheduled, {unscheduled.length} unscheduled
           </p>
         </div>
-        <button type="button" className="btn-small" onClick={handleAutoReplan} disabled={replanning || applying}>
-          {replanning ? 'Replanning...' : '🔄 AI Auto-Replan Overdue'}
-        </button>
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+          <button type="button" className="btn-small" onClick={handleAutoReplan} disabled={replanning || applying}>
+            {replanning ? 'Replanning...' : '🔄 AI Auto-Replan Overdue'}
+          </button>
+          <button type="button" className="btn-secondary btn-small" onClick={handleExportCsv}>
+            ⬇ Export CSV
+          </button>
+        </div>
       </div>
 
       {proposals.length > 0 && (

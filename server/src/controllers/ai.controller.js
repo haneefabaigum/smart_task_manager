@@ -42,6 +42,8 @@ const {
   applyAutoReplan
 } = require('../services/ai/replan.service');
 const { runMultiAgentPipeline } = require('../services/ai/multi-agent.service');
+const { runAutonomousCycle } = require('../services/ai/autonomous.service');
+const { getPredictiveBriefing } = require('../services/ai/predictive-briefing.service');
 const { AiProviderError } = require('../services/ai/ai-provider.service');
 
 let io;
@@ -361,6 +363,34 @@ async function multiAgentPlan(req, res) {
   }
 }
 
+async function autonomousRun(req, res) {
+  const availableHours = Math.min(16, Math.max(0.5, Number(req.body?.availableHours) || 4));
+  const startTime = /^([01]\d|2[0-3]):([0-5]\d)$/.test(req.body?.startTime || '')
+    ? req.body.startTime
+    : '09:00';
+
+  try {
+    const result = await runAutonomousCycle(req.user.id, { availableHours, startTime });
+
+    if (io) {
+      io.to(`user:${req.user.id}`).emit('tasks-updated', result.tasks);
+    }
+
+    return res.status(200).json(result);
+  } catch (err) {
+    return handleControllerError(res, err, 'Failed to run autonomous AI cycle');
+  }
+}
+
+async function predictiveBriefing(req, res) {
+  try {
+    const briefing = await getPredictiveBriefing(req.user.id);
+    return res.status(200).json(briefing);
+  } catch (err) {
+    return handleControllerError(res, err, 'Failed to generate predictive briefing');
+  }
+}
+
 module.exports = {
   setIo,
   generateTasks,
@@ -381,5 +411,7 @@ module.exports = {
   productivityTwin,
   autoReplan,
   applyReplan,
-  multiAgentPlan
+  multiAgentPlan,
+  autonomousRun,
+  predictiveBriefing
 };

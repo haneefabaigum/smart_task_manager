@@ -2,6 +2,7 @@ const express = require('express');
 const pool = require('../config/database');
 const authenticate = require('../middleware/auth');
 const { generateTasksFromGoal } = require('../services/aiServices');
+const { calculateTaskPriority } = require('../services/ai/prioritization.service');
 
 let io;
 module.exports.setIo = (socketIo) => { io = socketIo; };
@@ -146,12 +147,63 @@ router.put('/tasks/:id', async (req, res) => {
       return res.status(404).json({ error: 'Task not found or unauthorized' });
     }
 
+    const updatedTask = result.rows[0];
+    const automationEvents = [];
+
+    // Stage 3 Workflow Automation: when a task is completed, auto-unblock & re-score dependents
+    if (status === 'done') {
+      const dependentsRes = await pool.query(
+        `SELECT t.*
+         FROM task_dependencies td
+         JOIN tasks t ON t.id = td.task_id
+         WHERE td.depends_on_task_id = $1 AND td.user_id = $2 AND t.status <> 'done'`,
+        [id, userId]
+      );
+
+      for (const depTask of dependentsRes.rows) {
+        const remainingBlockersRes = await pool.query(
+          `SELECT COUNT(*)::int AS cnt
+           FROM task_dependencies td
+           JOIN tasks prereq ON prereq.id = td.depends_on_task_id
+           WHERE td.task_id = $1 AND prereq.status <> 'done'`,
+          [depTask.id]
+        );
+        if ((remainingBlockersRes.rows[0]?.cnt || 0) === 0) {
+          const prio = calculateTaskPriority(depTask, 0);
+          await pool.query(
+            'UPDATE tasks SET priority_score = $1, priority_reason = $2 WHERE id = $3 AND user_id = $4',
+            [prio.score, prio.reason, depTask.id, userId]
+          );
+          automationEvents.push({
+            type: 'unblocked',
+            taskId: depTask.id,
+            title: depTask.title
+          });
+        }
+      }
+    }
+
     if (io) {
-      const allTasks = await pool.query('SELECT * FROM tasks WHERE user_id = $1 ORDER BY created_at DESC', [userId]);
+      const allTasks = await pool.query(
+        `SELECT t.*,
+                COALESCE(
+                  (
+                    SELECT json_agg(prereq.title)
+                    FROM task_dependencies td
+                    JOIN tasks prereq ON prereq.id = td.depends_on_task_id
+                    WHERE td.task_id = t.id AND prereq.status <> 'done'
+                  ),
+                  '[]'::json
+                ) AS blocked_by_titles
+         FROM tasks t
+         WHERE t.user_id = $1
+         ORDER BY t.created_at DESC`,
+        [userId]
+      );
       io.to(`user:${userId}`).emit('tasks-updated', allTasks.rows);
     }
 
-    res.json(result.rows[0]);
+    res.json({ ...updatedTask, automationEvents });
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: 'Failed to update task' });

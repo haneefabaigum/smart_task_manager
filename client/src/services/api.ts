@@ -386,5 +386,29 @@ export const api = {
       throw new Error(err.error || 'Failed to run multi-agent pipeline');
     }
     return res.json();
+  },
+
+  async runAutonomousCycle(availableHours = 4, startTime = '09:00') {
+    const res = await fetch(`${API_URL}/api/ai/autonomous-run`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({ availableHours, startTime })
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to run autonomous AI cycle');
+    }
+    return res.json();
+  },
+
+  async getPredictiveBriefing() {
+    const res = await fetch(`${API_URL}/api/ai/predictive-briefing`, {
+      headers: getHeaders()
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to load predictive briefing');
+    }
+    return res.json();
   }
 };

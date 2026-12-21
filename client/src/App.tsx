@@ -80,6 +80,10 @@ function TaskDashboard({
   onPrioritizeTasks,
   prioritizing,
   prioritySummary,
+  onRunAutonomous,
+  runningAutonomous,
+  autonomousReport,
+  predictiveBriefing,
   searchQuery,
   setSearchQuery,
   filter,
@@ -358,11 +362,33 @@ function TaskDashboard({
                   <h4>📋 Task Board</h4>
                   <p>Manage tasks, break down complex goals, and track subtasks.</p>
                 </div>
-                <div className="quick-card" onClick={() => setActiveSection('plan-sheet')}>
-                  <h4>📅 30-Day Plan Sheet</h4>
-                  <p>View your scheduled tasks in a clean 30-day timeline sheet.</p>
+                <div className="quick-card" onClick={onRunAutonomous}>
+                  <h4>{runningAutonomous ? '⚡ Running Cycle...' : '⚡ Autonomous AI Cycle'}</h4>
+                  <p>1-click: Prioritize tasks, replan overdue items, and save today&apos;s schedule.</p>
                 </div>
               </div>
+
+              {predictiveBriefing && (
+                <div className="priority-banner" style={{ borderRadius: '10px', marginBottom: '14px', border: '1px solid var(--border)' }}>
+                  <strong>🔮 Predictive Forecast:</strong> {predictiveBriefing.forecastMessage}
+                </div>
+              )}
+
+              {autonomousReport && (
+                <div className="ai-review-box" style={{ marginBottom: '16px', marginTop: 0 }}>
+                  <div className="ai-review-header">
+                    <h4>⚡ Autonomous Execution Report ({autonomousReport.scheduleDate})</h4>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '8px' }}>
+                    {(autonomousReport.actions || []).map((a: any, i: number) => (
+                      <div key={i} className="ai-subtask-card" style={{ padding: '10px' }}>
+                        <strong style={{ fontSize: '12.5px' }}>{a.step}</strong>
+                        <p className="ai-muted-text" style={{ marginTop: '4px' }}>{a.detail}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div className="container">
                 {renderAddTaskCard()}
@@ -568,6 +594,9 @@ function AppContent() {
   const [loading, setLoading] = useState(false);
   const [prioritizing, setPrioritizing] = useState(false);
   const [prioritySummary, setPrioritySummary] = useState<string | null>(null);
+  const [runningAutonomous, setRunningAutonomous] = useState(false);
+  const [autonomousReport, setAutonomousReport] = useState<any>(null);
+  const [predictiveBriefing, setPredictiveBriefing] = useState<any>(null);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [breakingDownId, setBreakingDownId] = useState<number | null>(null);
   const [breakdownDraft, setBreakdownDraft] = useState<{
@@ -595,6 +624,7 @@ function AppContent() {
   useEffect(() => {
     if (!token) return;
     fetchTasks();
+    api.getPredictiveBriefing().then(setPredictiveBriefing).catch(() => {});
 
     const apiUrl = process.env.REACT_APP_API_URL || 'http://localhost:5000';
     const socket = io(apiUrl, { auth: { token } });
@@ -643,6 +673,12 @@ function AppContent() {
       const updatedTask = await api.updateTask(id, updates);
       setTasks((prev) => prev.map((t) => (t.id === id ? updatedTask : t)));
       toast.success('Task updated!', { id: toastId });
+      if (Array.isArray(updatedTask.automationEvents) && updatedTask.automationEvents.length > 0) {
+        updatedTask.automationEvents.forEach((ev: any) => {
+          toast.success(`🔓 Workflow Automation: "${ev.title}" is now unblocked!`);
+        });
+        fetchTasks();
+      }
     } catch (err) {
       toast.error('Failed to update task', { id: toastId });
     }
@@ -705,6 +741,26 @@ function AppContent() {
     }
   };
 
+  const handleRunAutonomous = async () => {
+    if (!token) {
+      requireAuth();
+      return;
+    }
+    setRunningAutonomous(true);
+    const toastId = toast.loading('Running Autonomous AI Cycle (Prioritize → Replan → Schedule)...');
+    try {
+      const report = await api.runAutonomousCycle(4, '09:00');
+      setAutonomousReport(report);
+      if (Array.isArray(report.tasks)) setTasks(report.tasks);
+      api.getPredictiveBriefing().then(setPredictiveBriefing).catch(() => {});
+      toast.success('Autonomous AI cycle complete!', { id: toastId });
+    } catch (err: any) {
+      toast.error(err.message || 'Autonomous AI cycle failed', { id: toastId });
+    } finally {
+      setRunningAutonomous(false);
+    }
+  };
+
   const filteredTasks = tasks.filter((t) => {
     const matchesStatus = filter === 'all' || t.status === filter;
     const q = searchQuery.trim().toLowerCase();
@@ -736,6 +792,10 @@ function AppContent() {
       onPrioritizeTasks={handlePrioritizeTasks}
       prioritizing={prioritizing}
       prioritySummary={prioritySummary}
+      onRunAutonomous={handleRunAutonomous}
+      runningAutonomous={runningAutonomous}
+      autonomousReport={autonomousReport}
+      predictiveBriefing={predictiveBriefing}
       searchQuery={searchQuery}
       setSearchQuery={setSearchQuery}
       filter={filter}
