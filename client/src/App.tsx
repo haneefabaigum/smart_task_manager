@@ -139,6 +139,16 @@ function TaskDashboard({
   const doneCount = tasks.filter((t: Task) => t.status === 'done').length;
   const completionRate = tasks.length > 0 ? Math.round((doneCount / tasks.length) * 100) : 0;
 
+  // Dynamic time-of-day greeting + Today's Focus & Remaining tasks
+  const hour = new Date().getHours();
+  const timeGreeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const pendingList = tasks.filter((t: Task) => t.status !== 'done');
+  const dueTodayOrOverdue = pendingList.filter(
+    (t: Task) => t.due_date && String(t.due_date).slice(0, 10) <= todayIso
+  );
+  const todayFocus = (dueTodayOrOverdue.length > 0 ? dueTodayOrOverdue : pendingList).slice(0, 3);
+
   // Parent projects for Project Progress Visualization
   const parentProjects = tasks
     .filter((t: Task) => !t.parent_task_id && (subtasksByParent[t.id]?.length || 0) > 0)
@@ -391,15 +401,30 @@ function TaskDashboard({
                   <span className="ai-briefing-tag">✨ AI Daily Briefing</span>
                   <h3>
                     {token
-                      ? `Welcome back, ${user?.username || 'User'} — ${completionRate}% of your goals completed`
-                      : 'Welcome to WorkSphere AI — Intelligent Task & Productivity Platform'}
+                      ? `${timeGreeting}, ${user?.username || 'User'}! (${completionRate}% completed)`
+                      : `${timeGreeting}! Welcome to WorkSphere AI`}
                   </h3>
-                  <p>
-                    {predictiveBriefing?.forecastMessage ||
-                      (token
-                        ? 'Run your Autonomous AI Cycle to prioritize tasks, rebalance overdue items, and build today’s conflict-free schedule.'
-                        : 'Sign in to generate 15–30 day AI plans, track Digital Twin velocity, and automate your daily schedule.')}
-                  </p>
+                  {token ? (
+                    <>
+                      <p style={{ marginBottom: '6px' }}>
+                        <strong>📌 Today&apos;s Focus:</strong>{' '}
+                        {todayFocus.length > 0
+                          ? `You should work on ${todayFocus.map((t: Task) => `"${t.title}"`).join(', ')}.`
+                          : 'All caught up! Add a new goal or task to start.'}
+                      </p>
+                      <p>
+                        <strong>⏳ Remaining to Finish:</strong>{' '}
+                        {pendingList.length > 0
+                          ? `${pendingList.length} pending task(s) (${inProgressCount} in progress, ${todoCount} to do).`
+                          : '0 tasks left—great work!'}
+                        {predictiveBriefing?.forecastMessage ? ` ${predictiveBriefing.forecastMessage}` : ''}
+                      </p>
+                    </>
+                  ) : (
+                    <p>
+                      Sign in to see your personalized daily focus, track what&apos;s left to finish, and generate 15–30 day AI plans.
+                    </p>
+                  )}
                 </div>
                 <div className="ai-briefing-actions">
                   <button type="button" className="btn-primary" onClick={onRunAutonomous} disabled={runningAutonomous}>
