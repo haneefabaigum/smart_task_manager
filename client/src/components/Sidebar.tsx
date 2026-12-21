@@ -1,7 +1,19 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 
-export type NavSection = 'overview' | 'ai-generator' | 'board' | 'prioritize' | 'schedule' | 'assistant' | 'twin' | 'insights' | 'risks' | 'plan-sheet' | 'admin' | 'about';
+export type NavSection =
+  | 'overview'
+  | 'ai-generator'
+  | 'board'
+  | 'prioritize'
+  | 'schedule'
+  | 'assistant'
+  | 'twin'
+  | 'insights'
+  | 'risks'
+  | 'plan-sheet'
+  | 'admin'
+  | 'about';
 
 interface SidebarProps {
   activeSection: NavSection;
@@ -17,17 +29,23 @@ interface SidebarProps {
   onToggleTheme: () => void;
 }
 
-const NAV_ITEMS: { id: NavSection; icon: string; label: string }[] = [
+const CORE_ITEMS: { id: NavSection; icon: string; label: string }[] = [
   { id: 'overview', icon: '🏠', label: 'Overview' },
-  { id: 'ai-generator', icon: '✨', label: 'AI Plan Generator' },
   { id: 'board', icon: '📋', label: 'Task Board' },
+  { id: 'plan-sheet', icon: '📅', label: '30-Day Plan Sheet' }
+];
+
+const AI_ITEMS: { id: NavSection; icon: string; label: string }[] = [
+  { id: 'ai-generator', icon: '✨', label: 'AI Plan Generator' },
   { id: 'prioritize', icon: '🎯', label: 'Smart Prioritization' },
   { id: 'schedule', icon: '🕒', label: 'Smart Schedule' },
   { id: 'assistant', icon: '🤖', label: 'AI Assistant Chat' },
-  { id: 'twin', icon: '🧬', label: 'Productivity Twin' },
+  { id: 'twin', icon: '🧬', label: 'Digital Twin & Chief' },
   { id: 'insights', icon: '📊', label: 'Productivity Insights' },
-  { id: 'risks', icon: '⚠️', label: 'Deadline Risk Radar' },
-  { id: 'plan-sheet', icon: '📅', label: '30-Day Plan Sheet' },
+  { id: 'risks', icon: '⚠️', label: 'Deadline Risk Radar' }
+];
+
+const SYSTEM_ITEMS: { id: NavSection; icon: string; label: string }[] = [
   { id: 'admin', icon: '🛡️', label: 'Admin Panel' },
   { id: 'about', icon: 'ℹ️', label: 'About WorkSphere AI' }
 ];
@@ -47,6 +65,29 @@ export default function Sidebar({
 }: SidebarProps) {
   const completionPct = taskCount > 0 ? Math.round((doneCount / taskCount) * 100) : 0;
 
+  const renderGroup = (title: string, items: { id: NavSection; icon: string; label: string }[]) => (
+    <div className="sidebar-group">
+      <div className="sidebar-group-label">{title}</div>
+      <nav className="sidebar-nav" aria-label={title}>
+        {items.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className={`sidebar-link ${activeSection === item.id ? 'active' : ''}`}
+            onClick={() => {
+              onSelectSection(item.id);
+              onClose();
+            }}
+          >
+            <span className="sidebar-icon">{item.icon}</span>
+            <span className="sidebar-label">{item.label}</span>
+            {item.id === 'board' && token && <span className="sidebar-badge">{taskCount}</span>}
+          </button>
+        ))}
+      </nav>
+    </div>
+  );
+
   return (
     <>
       {!isOpen && (
@@ -57,10 +98,7 @@ export default function Sidebar({
         />
       )}
       {isOpen && <div className="sidebar-backdrop" onClick={onClose} />}
-      <aside
-        className={`sidebar ${isOpen ? 'open' : ''}`}
-        onMouseLeave={onClose}
-      >
+      <aside className={`sidebar ${isOpen ? 'open' : ''}`} onMouseLeave={onClose}>
         <div className="sidebar-brand">
           <div className="sidebar-brand-row">
             <div className="sidebar-logo">🎯 WorkSphere AI</div>
@@ -87,33 +125,14 @@ export default function Sidebar({
           </div>
         )}
 
-        <div className="sidebar-group-label">WORKSPACE</div>
-        <nav className="sidebar-nav" aria-label="Main navigation">
-          {NAV_ITEMS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={`sidebar-link ${activeSection === item.id ? 'active' : ''}`}
-              onClick={() => {
-                onSelectSection(item.id);
-                onClose();
-              }}
-            >
-              <span className="sidebar-icon">{item.icon}</span>
-              <span className="sidebar-label">{item.label}</span>
-              {item.id === 'board' && token && (
-                <span className="sidebar-badge">{taskCount}</span>
-              )}
-            </button>
-          ))}
-        </nav>
+        <div className="sidebar-scroll-groups">
+          {renderGroup('CORE WORKSPACE', CORE_ITEMS)}
+          {renderGroup('AI INTELLIGENCE', AI_ITEMS)}
+          {renderGroup('SYSTEM & ADMIN', SYSTEM_ITEMS)}
+        </div>
 
         <div className="sidebar-footer">
-          <button
-            type="button"
-            className="sidebar-theme-btn"
-            onClick={onToggleTheme}
-          >
+          <button type="button" className="sidebar-theme-btn" onClick={onToggleTheme}>
             {theme === 'dark' ? '☀️ Switch to Day Mode' : '🌙 Switch to Night Mode'}
           </button>
 

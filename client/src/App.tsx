@@ -137,6 +137,39 @@ function TaskDashboard({
   const todoCount = tasks.filter((t: Task) => t.status === 'todo').length;
   const inProgressCount = tasks.filter((t: Task) => t.status === 'in-progress').length;
   const doneCount = tasks.filter((t: Task) => t.status === 'done').length;
+  const completionRate = tasks.length > 0 ? Math.round((doneCount / tasks.length) * 100) : 0;
+
+  // Parent projects for Project Progress Visualization
+  const parentProjects = tasks
+    .filter((t: Task) => !t.parent_task_id && (subtasksByParent[t.id]?.length || 0) > 0)
+    .slice(0, 4)
+    .map((p: Task) => {
+      const subs = subtasksByParent[p.id] || [];
+      const doneSubs = subs.filter((s: Task) => s.status === 'done').length;
+      return {
+        id: p.id,
+        title: p.title,
+        doneSubs,
+        totalSubs: subs.length,
+        pct: Math.round((doneSubs / subs.length) * 100)
+      };
+    });
+
+  // Activity Timeline items from autonomous cycle + recent tasks
+  const timelineItems = [
+    ...(autonomousReport?.actions || []).map((a: any, i: number) => ({
+      id: `auto-${i}`,
+      dot: 'violet',
+      title: `${a.step}: ${a.detail}`,
+      meta: 'Autonomous AI Cycle'
+    })),
+    ...tasks.slice(0, 4).map((t: Task) => ({
+      id: `task-${t.id}`,
+      dot: t.status === 'done' ? 'emerald' : t.status === 'in-progress' ? 'indigo' : 'amber',
+      title: t.title,
+      meta: `${t.status.replace('-', ' ')}${t.category ? ` · ${t.category}` : ''}`
+    }))
+  ].slice(0, 5);
 
   const renderAddTaskCard = () => (
     <div className="card add-task">
@@ -310,10 +343,15 @@ function TaskDashboard({
             </button>
             <div>
               <h2>{SECTION_TITLES[activeSection]}</h2>
+              <span className="topbar-subtitle">WorkSphere AI · {token ? 'Live Sync Active' : 'Public Preview'}</span>
             </div>
           </div>
 
           <div className="header-buttons">
+            <span className="ai-status-pill">
+              <span className="ai-status-dot" />
+              AI Ready
+            </span>
             <button
               type="button"
               className="btn-nav-outline-dark"
@@ -348,61 +386,107 @@ function TaskDashboard({
         <main className="main-content">
           {activeSection === 'overview' && (
             <>
+              <div className="ai-briefing-hero">
+                <div className="ai-briefing-content">
+                  <span className="ai-briefing-tag">✨ AI Daily Briefing</span>
+                  <h3>
+                    {token
+                      ? `Welcome back, ${user?.username || 'User'} — ${completionRate}% of your goals completed`
+                      : 'Welcome to WorkSphere AI — Intelligent Task & Productivity Platform'}
+                  </h3>
+                  <p>
+                    {predictiveBriefing?.forecastMessage ||
+                      (token
+                        ? 'Run your Autonomous AI Cycle to prioritize tasks, rebalance overdue items, and build today’s conflict-free schedule.'
+                        : 'Sign in to generate 15–30 day AI plans, track Digital Twin velocity, and automate your daily schedule.')}
+                  </p>
+                </div>
+                <div className="ai-briefing-actions">
+                  <button type="button" className="btn-primary" onClick={onRunAutonomous} disabled={runningAutonomous}>
+                    {runningAutonomous ? '⚡ Running Cycle...' : '⚡ Run Autonomous AI'}
+                  </button>
+                  <button type="button" className="btn-secondary" onClick={() => setActiveSection('ai-generator')}>
+                    ✨ New AI Plan
+                  </button>
+                </div>
+              </div>
+
               <div className="stats-grid">
-                <div className="stat-card">
-                  <span className="stat-label">Total Tasks</span>
+                <div className="stat-card stat-accent-violet">
+                  <span className="stat-label">📋 Total Tasks</span>
                   <span className="stat-value">{tasks.length}</span>
+                  <span className="stat-sub">{completionRate}% overall completion</span>
                 </div>
-                <div className="stat-card">
-                  <span className="stat-label">To Do</span>
+                <div className="stat-card stat-accent-amber">
+                  <span className="stat-label">📝 To Do</span>
                   <span className="stat-value">{todoCount}</span>
+                  <span className="stat-sub">Ready to start</span>
                 </div>
-                <div className="stat-card">
-                  <span className="stat-label">In Progress</span>
+                <div className="stat-card stat-accent-indigo">
+                  <span className="stat-label">⚡ In Progress</span>
                   <span className="stat-value">{inProgressCount}</span>
+                  <span className="stat-sub">Active focus items</span>
                 </div>
-                <div className="stat-card">
-                  <span className="stat-label">Completed</span>
+                <div className="stat-card stat-accent-emerald">
+                  <span className="stat-label">✅ Completed</span>
                   <span className="stat-value">{doneCount}</span>
+                  <span className="stat-sub">Finished milestones</span>
                 </div>
               </div>
 
-              <div className="quick-actions-grid">
-                <div className="quick-card" onClick={() => setActiveSection('ai-generator')}>
-                  <h4>✨ AI Plan Generator</h4>
-                  <p>Turn a goal into a 15–30 day plan and review subtasks before saving.</p>
+              <div className="overview-split-grid">
+                <div className="overview-panel">
+                  <div className="overview-panel-header">
+                    <h4>📊 Project Progress</h4>
+                    <button type="button" className="btn-secondary btn-small" onClick={() => setActiveSection('board')}>
+                      Open Board
+                    </button>
+                  </div>
+                  {parentProjects.length === 0 ? (
+                    <p className="ai-muted-text">
+                      Generate a multi-step plan or click <strong>⚡ Break Down</strong> on any task to track project progress bars here.
+                    </p>
+                  ) : (
+                    <div className="project-progress-list">
+                      {parentProjects.map((proj: any) => (
+                        <div key={proj.id} className="project-progress-item">
+                          <div className="project-progress-top">
+                            <span>{proj.title}</span>
+                            <strong>{proj.doneSubs}/{proj.totalSubs} ({proj.pct}%)</strong>
+                          </div>
+                          <div className="sidebar-progress-track">
+                            <div className="sidebar-progress-fill" style={{ width: `${proj.pct}%` }} />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
-                <div className="quick-card" onClick={() => setActiveSection('board')}>
-                  <h4>📋 Task Board</h4>
-                  <p>Manage tasks, break down complex goals, and track subtasks.</p>
-                </div>
-                <div className="quick-card" onClick={onRunAutonomous}>
-                  <h4>{runningAutonomous ? '⚡ Running Cycle...' : '⚡ Autonomous AI Cycle'}</h4>
-                  <p>1-click: Prioritize tasks, replan overdue items, and save today&apos;s schedule.</p>
+
+                <div className="overview-panel">
+                  <div className="overview-panel-header">
+                    <h4>🕒 AI &amp; Activity Timeline</h4>
+                    <button type="button" className="btn-secondary btn-small" onClick={() => setActiveSection('insights')}>
+                      Analytics
+                    </button>
+                  </div>
+                  {timelineItems.length === 0 ? (
+                    <p className="ai-muted-text">No recent activity yet. Create a task or run an AI plan to see live events.</p>
+                  ) : (
+                    <div className="activity-timeline">
+                      {timelineItems.map((item) => (
+                        <div key={item.id} className="timeline-item">
+                          <span className={`timeline-dot dot-${item.dot}`} />
+                          <div>
+                            <div className="timeline-title">{item.title}</div>
+                            <div className="timeline-meta">{item.meta}</div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
-
-              {predictiveBriefing && (
-                <div className="priority-banner" style={{ borderRadius: '10px', marginBottom: '14px', border: '1px solid var(--border)' }}>
-                  <strong>🔮 Predictive Forecast:</strong> {predictiveBriefing.forecastMessage}
-                </div>
-              )}
-
-              {autonomousReport && (
-                <div className="ai-review-box" style={{ marginBottom: '16px', marginTop: 0 }}>
-                  <div className="ai-review-header">
-                    <h4>⚡ Autonomous Execution Report ({autonomousReport.scheduleDate})</h4>
-                  </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '8px' }}>
-                    {(autonomousReport.actions || []).map((a: any, i: number) => (
-                      <div key={i} className="ai-subtask-card" style={{ padding: '10px' }}>
-                        <strong style={{ fontSize: '12.5px' }}>{a.step}</strong>
-                        <p className="ai-muted-text" style={{ marginTop: '4px' }}>{a.detail}</p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
 
               <div className="container">
                 {renderAddTaskCard()}
