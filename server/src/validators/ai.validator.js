@@ -10,6 +10,12 @@ const optionalDateString = z
 
 const priorityEnum = z.enum(['low', 'medium', 'high']);
 
+const resourceSchema = z.object({
+  title: z.string().trim().min(2).max(200),
+  type: z.enum(['article', 'video', 'practice', 'course', 'docs']).optional().default('article'),
+  url: z.string().trim().max(500).optional().default('')
+});
+
 const generateTasksInputSchema = z.object({
   goal: z
     .string({ required_error: 'Goal description is required' })
@@ -26,7 +32,8 @@ const generatedSubtaskSchema = z.object({
   suggestedStartDate: optionalDateString,
   suggestedDueDate: optionalDateString,
   category: z.string().trim().max(80).default('General'),
-  dependsOnIndices: z.array(z.number().int().min(0)).max(10).default([])
+  dependsOnIndices: z.array(z.number().int().min(0)).max(10).default([]),
+  resources: z.array(resourceSchema).max(4).optional().default([])
 });
 
 const generatedMainTaskSchema = z.object({
@@ -36,12 +43,15 @@ const generatedMainTaskSchema = z.object({
   priority: priorityEnum.default('medium'),
   estimatedMinutes: z.number().int().min(15).max(20000).default(180),
   suggestedStartDate: optionalDateString,
-  suggestedDueDate: optionalDateString
+  suggestedDueDate: optionalDateString,
+  resources: z.array(resourceSchema).max(5).optional().default([])
 });
 
 const generatedPlanSchema = z.object({
   mainTask: generatedMainTaskSchema,
-  subtasks: z.array(generatedSubtaskSchema).min(1).max(30)
+  subtasks: z.array(generatedSubtaskSchema).min(1).max(30),
+  studyStyle: z.string().trim().max(300).optional().default(''),
+  recommendedFiles: z.array(z.string().trim().max(200)).max(6).optional().default([])
 });
 
 const saveGeneratedTasksInputSchema = z.object({

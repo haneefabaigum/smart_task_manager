@@ -49,8 +49,15 @@ Return ONLY valid JSON matching this exact structure:
     "priority": "low" | "medium" | "high",
     "estimatedMinutes": 300,
     "suggestedStartDate": "YYYY-MM-DD",
-    "suggestedDueDate": "YYYY-MM-DD"
+    "suggestedDueDate": "YYYY-MM-DD",
+    "resources": [
+      { "title": "Resource name (e.g. NeetCode 150 / Striver A2Z DSA Sheet)", "type": "practice", "url": "https://neetcode.io/practice" }
+    ]
   },
+  "studyStyle": "Best study or execution method for this goal (e.g., Active Recall + Timed PYQ Drills + Error Log)",
+  "recommendedFiles": [
+    "Useful file/sheet/material name (e.g., Physics Formula Sheet, Chapter-wise PYQ Tracker, NCERT Notes)"
+  ],
   "subtasks": [
     {
       "title": "Actionable subtask title",
@@ -60,11 +67,15 @@ Return ONLY valid JSON matching this exact structure:
       "suggestedStartDate": "YYYY-MM-DD",
       "suggestedDueDate": "YYYY-MM-DD",
       "category": "Sub-category",
-      "dependsOnIndices": []
+      "dependsOnIndices": [],
+      "resources": [
+        { "title": "Recommended tutorial or practice set", "type": "article" | "video" | "practice" | "course" | "docs", "url": "https://..." }
+      ]
     }
   ]
 }
 Rules:
+- If the user asks to study or learn a topic (such as DSA, System Design, or Web Development), include 1 to 3 well-known, real study/practice resources (e.g., LeetCode, NeetCode, Striver A2Z, GeeksforGeeks, Official Docs) for the mainTask and each subtask.
 - If the user asks for a multi-day plan (e.g., 15 days or 30 days), generate one focused, actionable subtask per day or milestone (up to 30 subtasks max) with sequential suggestedStartDate and suggestedDueDate starting from ${today}.
 - Otherwise, generate between 3 and 8 concrete, non-duplicate subtasks.
 - dependsOnIndices must only reference 0-based indices of earlier subtasks in the subtasks array (e.g., [0]).
@@ -111,6 +122,8 @@ Rules:
       alreadyExists: existingTitles.has(normalizeTitle(response.data.mainTask.title))
     },
     subtasks: filteredSubtasks,
+    studyStyle: response.data.studyStyle || '',
+    recommendedFiles: response.data.recommendedFiles || [],
     duplicateTitlesSkipped,
     meta: {
       provider: response.provider,
@@ -165,13 +178,18 @@ async function saveGeneratedTaskPlan(userId, plan) {
       }
       existingTitles.add(norm);
 
+      const resourceLines =
+        Array.isArray(sub.resources) && sub.resources.length > 0
+          ? `\nResources: ${sub.resources.map((r) => (r.url ? `${r.title} (${r.url})` : r.title)).join(' | ')}`
+          : '';
+
       const subResult = await client.query(
         `INSERT INTO tasks (title, description, status, priority, user_id, parent_task_id, category, estimated_minutes, start_date, due_date)
          VALUES ($1, $2, 'todo', $3, $4, $5, $6, $7, $8, $9)
          RETURNING *`,
         [
           sub.title.trim(),
-          sub.description.trim(),
+          `${sub.description.trim()}${resourceLines}`,
           sub.priority,
           userId,
           savedMainTask.id,

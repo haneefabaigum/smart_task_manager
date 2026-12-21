@@ -126,6 +126,8 @@ async function runMultiAgentPipeline(userId, { goal, dailyHours = 4 }) {
     pipelineTrace: trace,
     mainTask: plan.mainTask,
     subtasks: scoredSubtasks,
+    studyStyle: plan.studyStyle || '',
+    recommendedFiles: plan.recommendedFiles || [],
     duplicateTitlesSkipped: plan.duplicateTitlesSkipped,
     dayOneSchedule,
     criticReview

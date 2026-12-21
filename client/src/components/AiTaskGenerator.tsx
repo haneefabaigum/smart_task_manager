@@ -10,16 +10,20 @@ interface AiTaskGeneratorProps {
 
 const STARTER_TEMPLATES = [
   {
+    label: '📐 JEE 30-Day Study Plan',
+    goal: 'Create a 30 days JEE preparation plan covering Physics, Chemistry, and Maths with study style, useful files, and practice resources'
+  },
+  {
+    label: '🧠 Complete DSA Study Plan + Resources',
+    goal: 'I want to completely study Data Structures and Algorithms (DSA) in 30 days with curated study resources and practice sheets'
+  },
+  {
     label: '💼 Amazon SDE 15-Day Prep',
     goal: 'Create a 15 days plan for my Amazon SDE interview, 3 hours daily'
   },
   {
     label: '🚀 Full-Stack Portfolio App',
     goal: 'Build and deploy a full-stack SaaS web application in 14 days'
-  },
-  {
-    label: '📚 Exam Study Sprint',
-    goal: 'Prepare for computer science semester exams in 10 days, 4 hours daily'
   }
 ];
 
@@ -32,6 +36,8 @@ export default function AiTaskGenerator({ onPlanSaved, isAuthenticated, onRequir
   const [mainTask, setMainTask] = useState<GeneratedMainTask | null>(null);
   const [subtasks, setSubtasks] = useState<GeneratedSubtask[]>([]);
   const [skippedNotice, setSkippedNotice] = useState<string[]>([]);
+  const [studyStyle, setStudyStyle] = useState<string>('');
+  const [recommendedFiles, setRecommendedFiles] = useState<string[]>([]);
   const [pipelineTrace, setPipelineTrace] = useState<{ agent: string; status: string; detail: string }[]>([]);
   const [criticReview, setCriticReview] = useState<{ approved: boolean; summary: string; totalEstimatedHours: number; warnings: string[] } | null>(null);
 
@@ -54,6 +60,8 @@ export default function AiTaskGenerator({ onPlanSaved, isAuthenticated, onRequir
         const res = await api.runMultiAgentPlan(goal.trim(), dailyHours);
         setMainTask(res.mainTask);
         setSubtasks(res.subtasks);
+        setStudyStyle(res.studyStyle || '');
+        setRecommendedFiles(res.recommendedFiles || []);
         setSkippedNotice(res.duplicateTitlesSkipped || []);
         setPipelineTrace(res.pipelineTrace || []);
         setCriticReview(res.criticReview || null);
@@ -61,6 +69,8 @@ export default function AiTaskGenerator({ onPlanSaved, isAuthenticated, onRequir
         const plan = await api.generateAiPlan(goal.trim());
         setMainTask(plan.mainTask);
         setSubtasks(plan.subtasks);
+        setStudyStyle(plan.studyStyle || '');
+        setRecommendedFiles(plan.recommendedFiles || []);
         setSkippedNotice(plan.duplicateTitlesSkipped || []);
         setPipelineTrace([]);
         setCriticReview(null);
@@ -103,6 +113,8 @@ export default function AiTaskGenerator({ onPlanSaved, isAuthenticated, onRequir
       await onPlanSaved();
       setMainTask(null);
       setSubtasks([]);
+      setStudyStyle('');
+      setRecommendedFiles([]);
       setSkippedNotice([]);
       setPipelineTrace([]);
       setCriticReview(null);
@@ -118,9 +130,42 @@ export default function AiTaskGenerator({ onPlanSaved, isAuthenticated, onRequir
   const handleDiscard = () => {
     setMainTask(null);
     setSubtasks([]);
+    setStudyStyle('');
+    setRecommendedFiles([]);
     setSkippedNotice([]);
     setPipelineTrace([]);
     setCriticReview(null);
+  };
+
+  const handleDownloadGuide = () => {
+    if (!mainTask) return;
+    const lines = [
+      `# ${mainTask.title}`,
+      '',
+      mainTask.description || '',
+      '',
+      studyStyle ? `## Recommended Study / Execution Style\n${studyStyle}\n` : '',
+      recommendedFiles.length > 0
+        ? `## Useful Files & Materials\n${recommendedFiles.map((f) => `- [ ] ${f}`).join('\n')}\n`
+        : '',
+      '## Action Plan & Checklist',
+      ...subtasks.map((s, i) => {
+        const resText =
+          s.resources && s.resources.length > 0
+            ? `\n  - Resources: ${s.resources.map((r) => (r.url ? `[${r.title}](${r.url})` : r.title)).join(', ')}`
+            : '';
+        return `- [ ] **${i + 1}. ${s.title}** (${s.priority}, ${s.estimatedMinutes} min)${s.suggestedDueDate ? ` — Due ${s.suggestedDueDate}` : ''}\n  ${s.description}${resText}`;
+      })
+    ];
+    const blob = new Blob([lines.filter(Boolean).join('\n')], { type: 'text/markdown;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${mainTask.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-study-guide.md`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -225,6 +270,24 @@ export default function AiTaskGenerator({ onPlanSaved, isAuthenticated, onRequir
             </p>
           )}
 
+          {(studyStyle || recommendedFiles.length > 0) && (
+            <div className="ai-subtask-card" style={{ marginBottom: '12px' }}>
+              {studyStyle && (
+                <p style={{ fontSize: '13px', marginBottom: recommendedFiles.length > 0 ? '6px' : 0 }}>
+                  <strong>🎯 Recommended Study Style:</strong> {studyStyle}
+                </p>
+              )}
+              {recommendedFiles.length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
+                  <strong style={{ fontSize: '12.5px' }}>📂 Useful Files:</strong>
+                  {recommendedFiles.map((file, i) => (
+                    <span key={i} className="pill pill-muted">{file}</span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="ai-main-fields">
             <label className="field-label">Main Goal Title</label>
             <input
@@ -260,6 +323,28 @@ export default function AiTaskGenerator({ onPlanSaved, isAuthenticated, onRequir
                 onChange={(e) => setMainTask({ ...mainTask, suggestedDueDate: e.target.value || null })}
               />
             </div>
+            {mainTask.resources && mainTask.resources.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '6px' }}>
+                {mainTask.resources.map((r, i) =>
+                  r.url && /^https?:\/\//i.test(r.url) ? (
+                    <a
+                      key={i}
+                      href={r.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="pill pill-status-in-progress"
+                      style={{ textDecoration: 'none' }}
+                    >
+                      📚 [{r.type}] {r.title} ↗
+                    </a>
+                  ) : (
+                    <span key={i} className="pill pill-muted">
+                      📚 [{r.type}] {r.title}
+                    </span>
+                  )
+                )}
+              </div>
+            )}
           </div>
 
           <div className="ai-subtasks-list">
@@ -305,6 +390,28 @@ export default function AiTaskGenerator({ onPlanSaved, isAuthenticated, onRequir
                   placeholder="Subtask description"
                   style={{ marginBottom: 0, fontSize: '13px', marginTop: '8px' }}
                 />
+                {sub.resources && sub.resources.length > 0 && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px' }}>
+                    {sub.resources.map((r, rIdx) =>
+                      r.url && /^https?:\/\//i.test(r.url) ? (
+                        <a
+                          key={rIdx}
+                          href={r.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="pill pill-status-in-progress"
+                          style={{ textDecoration: 'none' }}
+                        >
+                          📚 [{r.type}] {r.title} ↗
+                        </a>
+                      ) : (
+                        <span key={rIdx} className="pill pill-muted">
+                          📚 [{r.type}] {r.title}
+                        </span>
+                      )
+                    )}
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -312,6 +419,9 @@ export default function AiTaskGenerator({ onPlanSaved, isAuthenticated, onRequir
           <div className="ai-review-actions">
             <button type="button" onClick={handleSave} disabled={saving}>
               {saving ? 'Saving...' : 'Save Plan to Board'}
+            </button>
+            <button type="button" onClick={handleDownloadGuide} className="btn-secondary">
+              ⬇ Download Study Guide (.md)
             </button>
             <button
               type="button"

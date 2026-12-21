@@ -8,6 +8,12 @@ const getHeaders = () => {
   };
 };
 
+export interface StudyResource {
+  title: string;
+  type: string;
+  url?: string;
+}
+
 export interface GeneratedMainTask {
   title: string;
   description: string;
@@ -17,6 +23,7 @@ export interface GeneratedMainTask {
   suggestedStartDate?: string | null;
   suggestedDueDate?: string | null;
   alreadyExists?: boolean;
+  resources?: StudyResource[];
 }
 
 export interface GeneratedSubtask {
@@ -28,11 +35,14 @@ export interface GeneratedSubtask {
   suggestedDueDate?: string | null;
   category: string;
   dependsOnIndices: number[];
+  resources?: StudyResource[];
 }
 
 export interface GeneratedPlanResponse {
   mainTask: GeneratedMainTask;
   subtasks: GeneratedSubtask[];
+  studyStyle?: string;
+  recommendedFiles?: string[];
   duplicateTitlesSkipped: string[];
   meta?: {
     provider?: string;
