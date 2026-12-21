@@ -45,6 +45,10 @@ const { runMultiAgentPipeline } = require('../services/ai/multi-agent.service');
 const { runAutonomousCycle } = require('../services/ai/autonomous.service');
 const { getPredictiveBriefing } = require('../services/ai/predictive-briefing.service');
 const { recordFeedback, getFeedbackStats } = require('../services/ai/feedback.service');
+const {
+  simulateGoalAchievement,
+  getChiefOfStaffBriefing
+} = require('../services/ai/chief-of-staff.service');
 const { AiProviderError } = require('../services/ai/ai-provider.service');
 
 let io;
@@ -419,6 +423,31 @@ async function feedbackStats(req, res) {
   }
 }
 
+async function simulateGoal(req, res) {
+  const dailyHours = Math.min(16, Math.max(0.5, Number(req.body?.dailyHours) || 3));
+  const targetDays = Math.min(90, Math.max(1, Number(req.body?.targetDays) || 14));
+  const includeBacklog = req.body?.includeBacklog !== false;
+  try {
+    const simulation = await simulateGoalAchievement(req.user.id, {
+      dailyHours,
+      targetDays,
+      includeBacklog
+    });
+    return res.status(200).json(simulation);
+  } catch (err) {
+    return handleControllerError(res, err, 'Failed to simulate goal');
+  }
+}
+
+async function chiefOfStaff(req, res) {
+  try {
+    const briefing = await getChiefOfStaffBriefing(req.user.id);
+    return res.status(200).json(briefing);
+  } catch (err) {
+    return handleControllerError(res, err, 'Failed to load Chief of Staff briefing');
+  }
+}
+
 module.exports = {
   setIo,
   generateTasks,
@@ -443,5 +472,7 @@ module.exports = {
   autonomousRun,
   predictiveBriefing,
   submitFeedback,
-  feedbackStats
+  feedbackStats,
+  simulateGoal,
+  chiefOfStaff
 };

@@ -31,6 +31,8 @@ router.post('/autonomous-run', aiController.autonomousRun);
 router.get('/predictive-briefing', aiController.predictiveBriefing);
 router.post('/feedback', aiController.submitFeedback);
 router.get('/feedback/stats', aiController.feedbackStats);
+router.post('/simulate-goal', aiController.simulateGoal);
+router.get('/chief-of-staff', aiController.chiefOfStaff);
 
 module.exports = router;
 module.exports.setIo = aiController.setIo;

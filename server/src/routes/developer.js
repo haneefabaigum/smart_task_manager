@@ -81,6 +81,64 @@ keyManagementRouter.delete('/keys/:id', async (req, res) => {
   }
 });
 
+// Outbound Webhook Subscriptions (Cross-Application AI Automation)
+keyManagementRouter.get('/webhooks', async (req, res) => {
+  try {
+    const result = await pool.query(
+      'SELECT id, name, target_url, event_type, active, created_at FROM webhooks WHERE user_id = $1 ORDER BY created_at DESC',
+      [req.user.id]
+    );
+    res.json({ webhooks: result.rows });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to list webhooks' });
+  }
+});
+
+keyManagementRouter.post('/webhooks', async (req, res) => {
+  const name = String(req.body?.name || '').trim();
+  const targetUrl = String(req.body?.targetUrl || '').trim();
+  const eventType = ['task.completed'].includes(req.body?.eventType) ? req.body.eventType : 'task.completed';
+
+  if (name.length < 2 || !/^https?:\/\/.+/i.test(targetUrl)) {
+    return res.status(400).json({ error: 'Valid name and http(s) targetUrl are required' });
+  }
+
+  try {
+    const result = await pool.query(
+      `INSERT INTO webhooks (user_id, name, target_url, event_type)
+       VALUES ($1, $2, $3, $4)
+       RETURNING id, name, target_url, event_type, active, created_at`,
+      [req.user.id, name, targetUrl, eventType]
+    );
+    await recordAuditLog({
+      userId: req.user.id,
+      action: 'webhook.created',
+      resource: 'webhooks',
+      ipAddress: req.ip,
+      metadata: { name, eventType }
+    });
+    res.status(201).json({ webhook: result.rows[0] });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to create webhook' });
+  }
+});
+
+keyManagementRouter.delete('/webhooks/:id', async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  try {
+    const result = await pool.query(
+      'DELETE FROM webhooks WHERE id = $1 AND user_id = $2 RETURNING id',
+      [id, req.user.id]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Webhook not found' });
+    }
+    res.json({ deletedId: id });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to delete webhook' });
+  }
+});
+
 // Public Developer API v1 (authenticated via x-api-key)
 const publicV1Router = express.Router();
 publicV1Router.use(apiKeyAuth);

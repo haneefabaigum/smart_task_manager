@@ -13,13 +13,19 @@ interface CommandPaletteProps {
   onClose: () => void;
   onSelectSection: (sec: NavSection) => void;
   onToggleTheme: () => void;
+  onPrioritizeTasks?: () => void;
+  onRunAutonomous?: () => void;
+  onQuickAddTask?: (title: string) => void;
 }
 
 export default function CommandPalette({
   isOpen,
   onClose,
   onSelectSection,
-  onToggleTheme
+  onToggleTheme,
+  onPrioritizeTasks,
+  onRunAutonomous,
+  onQuickAddTask
 }: CommandPaletteProps) {
   const [query, setQuery] = useState('');
 
@@ -29,14 +35,38 @@ export default function CommandPalette({
 
   if (!isOpen) return null;
 
+  const trimmed = query.trim();
+  const lower = trimmed.toLowerCase();
+
+  // Natural Language Application Control matching
+  const nlMatch = lower.match(/^(?:add|create)\s+task[:\s]+(.+)$/i);
+  const dynamicCommands: CommandItem[] = [];
+
+  if (nlMatch && nlMatch[1] && onQuickAddTask) {
+    const newTitle = trimmed.replace(/^(?:add|create)\s+task[:\s]+/i, '').trim();
+    dynamicCommands.push({
+      id: 'nl-create-task',
+      icon: '➕',
+      label: `Create task: "${newTitle}"`,
+      action: () => onQuickAddTask(newTitle)
+    });
+  }
+
   const commands: CommandItem[] = [
+    ...dynamicCommands,
+    ...(onRunAutonomous
+      ? [{ id: 'nl-autonomous', icon: '⚡', label: 'Run Autonomous AI Cycle (Prioritize + Replan + Schedule)', action: onRunAutonomous }]
+      : []),
+    ...(onPrioritizeTasks
+      ? [{ id: 'nl-prioritize', icon: '🎯', label: 'Prioritize all my tasks now', action: onPrioritizeTasks }]
+      : []),
     { id: 'overview', icon: '🏠', label: 'Go to Dashboard Overview', action: () => onSelectSection('overview') },
     { id: 'ai-generator', icon: '✨', label: 'Open AI Plan Generator (Multi-Agent)', action: () => onSelectSection('ai-generator') },
     { id: 'board', icon: '📋', label: 'Open Kanban & Task Board', action: () => onSelectSection('board') },
     { id: 'prioritize', icon: '🎯', label: 'Open Smart Prioritization', action: () => onSelectSection('prioritize') },
     { id: 'schedule', icon: '🕒', label: 'Open Smart Schedule + Google Calendar', action: () => onSelectSection('schedule') },
     { id: 'assistant', icon: '🤖', label: 'Open AI Assistant + Knowledge Memory', action: () => onSelectSection('assistant') },
-    { id: 'twin', icon: '🧬', label: 'Open AI Productivity Twin', action: () => onSelectSection('twin') },
+    { id: 'twin', icon: '🧬', label: 'Open Digital Twin, Chief of Staff & Simulator', action: () => onSelectSection('twin') },
     { id: 'insights', icon: '📊', label: 'Open Advanced Analytics & Insights', action: () => onSelectSection('insights') },
     { id: 'risks', icon: '⚠️', label: 'Open Deadline Risk Radar', action: () => onSelectSection('risks') },
     { id: 'plan-sheet', icon: '📅', label: 'Open 30-Day Plan Sheet + Auto-Replan', action: () => onSelectSection('plan-sheet') },
@@ -45,16 +75,16 @@ export default function CommandPalette({
   ];
 
   const filtered = commands.filter((c) =>
-    c.label.toLowerCase().includes(query.trim().toLowerCase())
+    c.label.toLowerCase().includes(lower)
   );
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card" style={{ maxWidth: '520px', padding: '16px' }} onClick={(e) => e.stopPropagation()}>
+      <div className="modal-card" style={{ maxWidth: '540px', padding: '16px' }} onClick={(e) => e.stopPropagation()}>
         <input
           type="text"
           autoFocus
-          placeholder="Type a command or section name... (Esc to close)"
+          placeholder='Try "prioritize", "open schedule", or "create task: Review SQL"...'
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {

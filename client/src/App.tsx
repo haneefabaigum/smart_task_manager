@@ -84,6 +84,7 @@ function TaskDashboard({
   runningAutonomous,
   autonomousReport,
   predictiveBriefing,
+  onQuickAddTask,
   searchQuery,
   setSearchQuery,
   filter,
@@ -579,6 +580,9 @@ function TaskDashboard({
         onClose={() => setCommandOpen(false)}
         onSelectSection={setActiveSection}
         onToggleTheme={toggleTheme}
+        onPrioritizeTasks={onPrioritizeTasks}
+        onRunAutonomous={onRunAutonomous}
+        onQuickAddTask={onQuickAddTask}
       />
     </div>
   );
@@ -796,6 +800,19 @@ function AppContent() {
       runningAutonomous={runningAutonomous}
       autonomousReport={autonomousReport}
       predictiveBriefing={predictiveBriefing}
+      onQuickAddTask={async (taskTitle: string) => {
+        if (!token) {
+          requireAuth();
+          return;
+        }
+        try {
+          const created = await api.createTask({ title: taskTitle });
+          setTasks((prev) => [created, ...prev]);
+          toast.success(`Created "${taskTitle}"`);
+        } catch {
+          toast.error('Failed to create task');
+        }
+      }}
       searchQuery={searchQuery}
       setSearchQuery={setSearchQuery}
       filter={filter}

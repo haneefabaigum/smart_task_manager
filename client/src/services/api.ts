@@ -451,5 +451,23 @@ export const api = {
     });
     if (!res.ok) throw new Error('Failed to revoke API key');
     return res.json();
+  },
+
+  async simulateGoal(dailyHours: number, targetDays: number) {
+    const res = await fetch(`${API_URL}/api/ai/simulate-goal`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({ dailyHours, targetDays })
+    });
+    if (!res.ok) throw new Error('Failed to run goal simulator');
+    return res.json();
+  },
+
+  async getChiefOfStaff() {
+    const res = await fetch(`${API_URL}/api/ai/chief-of-staff`, {
+      headers: getHeaders()
+    });
+    if (!res.ok) throw new Error('Failed to load Chief of Staff briefing');
+    return res.json();
   }
 };

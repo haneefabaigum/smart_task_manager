@@ -199,4 +199,28 @@ describe('WorkSphere AI API Integration Tests (Mocked DB & AI)', () => {
     const devRes = await request(app).get('/api/v1/tasks');
     expect(devRes.status).toBe(401);
   });
+
+  test('POST /api/ai/simulate-goal computes capacity utilization and probability', async () => {
+    pool.query.mockImplementation((sql) => {
+      if (sql.includes('estimated_minutes')) {
+        return Promise.resolve({
+          rows: [
+            { id: 1, title: 'Task 1', status: 'todo', priority: 'high', estimated_minutes: 600 },
+            { id: 2, title: 'Task 2', status: 'todo', priority: 'medium', estimated_minutes: 600 }
+          ]
+        });
+      }
+      return Promise.resolve({ rows: [] });
+    });
+
+    const res = await request(app)
+      .post('/api/ai/simulate-goal')
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ dailyHours: 2, targetDays: 5 });
+
+    expect(res.status).toBe(200);
+    expect(res.body.calibratedHoursNeeded).toBe(20);
+    expect(res.body.totalCapacityHours).toBe(10);
+    expect(res.body.stressLevel).toBe('Overloaded');
+  });
 });
