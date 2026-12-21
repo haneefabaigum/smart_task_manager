@@ -27,7 +27,11 @@ app.use(express.urlencoded({ extended: true }));
 const authRoutes = require('./routes/auth');
 app.use('/api/auth', authRoutes);
 
-// 2. WorkSphere AI routes (protected + rate limited)
+// 2. Admin routes (protected + admin role required)
+const adminRoutes = require('./routes/admin');
+app.use('/api/admin', adminRoutes);
+
+// 3. WorkSphere AI routes (protected + rate limited)
 const aiRoutes = require('./routes/ai');
 if (aiRoutes.setIo) {
   aiRoutes.setIo(io);

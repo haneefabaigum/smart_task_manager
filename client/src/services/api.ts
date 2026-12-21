@@ -275,5 +275,31 @@ export const api = {
       throw new Error(err.error || 'Failed to analyze deadline risks');
     }
     return res.json();
+  },
+
+  async getAdminOverview() {
+    const res = await fetch(`${API_URL}/api/admin/overview`, {
+      headers: getHeaders()
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      const error: any = new Error(err.error || 'Failed to load admin overview');
+      error.status = res.status;
+      throw error;
+    }
+    return res.json();
+  },
+
+  async updateUserRole(userId: number, role: 'user' | 'admin') {
+    const res = await fetch(`${API_URL}/api/admin/users/${userId}/role`, {
+      method: 'PATCH',
+      headers: getHeaders(),
+      body: JSON.stringify({ role })
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to update user role');
+    }
+    return res.json();
   }
 };

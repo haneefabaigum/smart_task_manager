@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 
-export type NavSection = 'overview' | 'ai-generator' | 'board' | 'prioritize' | 'schedule' | 'assistant' | 'insights' | 'risks' | 'plan-sheet' | 'about';
+export type NavSection = 'overview' | 'ai-generator' | 'board' | 'prioritize' | 'schedule' | 'assistant' | 'insights' | 'risks' | 'plan-sheet' | 'admin' | 'about';
 
 interface SidebarProps {
   activeSection: NavSection;
@@ -27,6 +27,7 @@ const NAV_ITEMS: { id: NavSection; icon: string; label: string }[] = [
   { id: 'insights', icon: '📊', label: 'Productivity Insights' },
   { id: 'risks', icon: '⚠️', label: 'Deadline Risk Radar' },
   { id: 'plan-sheet', icon: '📅', label: '30-Day Plan Sheet' },
+  { id: 'admin', icon: '🛡️', label: 'Admin Panel' },
   { id: 'about', icon: 'ℹ️', label: 'About WorkSphere AI' }
 ];
 

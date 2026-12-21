@@ -122,6 +122,9 @@ export default function AiAssistant({ isAuthenticated, onRequireAuth }: AiAssist
           type="text"
           placeholder="Ask WorkSphere AI about your tasks, priorities, or schedule..."
           value={input}
+          onFocus={() => {
+            if (!isAuthenticated) onRequireAuth();
+          }}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !sending) sendMessage();

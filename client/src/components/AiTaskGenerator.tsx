@@ -94,6 +94,9 @@ export default function AiTaskGenerator({ onPlanSaved, isAuthenticated, onRequir
         type="text"
         placeholder="e.g., Create a 15 days plan for my Amazon SDE interview (3 hrs/day)"
         value={goal}
+        onFocus={() => {
+          if (!isAuthenticated) onRequireAuth();
+        }}
         onChange={(e) => setGoal(e.target.value)}
         disabled={generating || saving}
       />

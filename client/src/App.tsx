@@ -16,6 +16,7 @@ import InsightsDashboard from './components/InsightsDashboard';
 import DeadlineRiskRadar from './components/DeadlineRiskRadar';
 import KanbanBoard from './components/KanbanBoard';
 import EditTaskModal from './components/EditTaskModal';
+import AdminDashboard from './components/AdminDashboard';
 import AboutProject from './components/AboutProject';
 
 interface Task {
@@ -54,6 +55,7 @@ const SECTION_TITLES: Record<NavSection, string> = {
   insights: '📊 Productivity Insights',
   risks: '⚠️ Deadline Risk Radar',
   'plan-sheet': '📅 30-Day Plan Sheet',
+  admin: '🛡️ Admin Control Panel',
   about: 'ℹ️ About WorkSphere AI'
 };
 
@@ -75,6 +77,8 @@ function TaskDashboard({
   onPrioritizeTasks,
   prioritizing,
   prioritySummary,
+  searchQuery,
+  setSearchQuery,
   filter,
   setFilter,
   loading,
@@ -342,12 +346,18 @@ function TaskDashboard({
                     type="text"
                     placeholder="Task title"
                     value={title}
+                    onFocus={() => {
+                      if (!token) onRequireAuth();
+                    }}
                     onChange={(e) => setTitle(e.target.value)}
                   />
                   <input
                     type="text"
                     placeholder="Description (optional)"
                     value={description}
+                    onFocus={() => {
+                      if (!token) onRequireAuth();
+                    }}
                     onChange={(e) => setDescription(e.target.value)}
                   />
                   <button onClick={addTask} disabled={loading}>
@@ -358,6 +368,17 @@ function TaskDashboard({
 
               <div className="toolbar">
                 <div className="filters">
+                  <input
+                    type="search"
+                    placeholder="🔍 Search tasks..."
+                    value={searchQuery}
+                    onFocus={() => {
+                      if (!token) onRequireAuth();
+                    }}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="modal-input"
+                    style={{ minWidth: '180px', padding: '7px 12px' }}
+                  />
                   {(['all', 'todo', 'in-progress', 'done'] as const).map((f) => (
                     <button key={f} className={filter === f ? 'active' : ''} onClick={() => setFilter(f)}>
                       {f === 'all' ? 'All' : f === 'todo' ? '📝 To Do' : f === 'in-progress' ? '⚡ In Progress' : '✅ Done'}
@@ -393,7 +414,7 @@ function TaskDashboard({
 
               {boardLayout === 'kanban' && token ? (
                 <KanbanBoard
-                  tasks={tasks}
+                  tasks={filteredTasks}
                   onMoveTask={(id, status) => updateTask(id, { status })}
                   onEditTask={(t) => onEditTask(t)}
                   onBreakdownTask={onBreakdownTask}
@@ -473,6 +494,15 @@ function TaskDashboard({
             </div>
           )}
 
+          {activeSection === 'admin' && (
+            <div className="container">
+              <AdminDashboard
+                isAuthenticated={Boolean(token)}
+                onRequireAuth={onRequireAuth}
+              />
+            </div>
+          )}
+
           {activeSection === 'about' && (
             <div className="container">
               <AboutProject onNavigate={(sec) => setActiveSection(sec)} />
@@ -490,6 +520,7 @@ function AppContent() {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [filter, setFilter] = useState<'all' | 'todo' | 'in-progress' | 'done'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [prioritizing, setPrioritizing] = useState(false);
   const [prioritySummary, setPrioritySummary] = useState<string | null>(null);
@@ -504,8 +535,8 @@ function AppContent() {
   const user = JSON.parse(localStorage.getItem('user') || 'null');
 
   const requireAuth = useCallback(() => {
-    toast('Please register or log in to continue.', { icon: '🔒' });
-    navigate('/register');
+    toast('Please log in to continue.', { icon: '🔒' });
+    navigate('/login');
   }, [navigate]);
 
   const fetchTasks = useCallback(async () => {
@@ -630,7 +661,16 @@ function AppContent() {
     }
   };
 
-  const filteredTasks = filter === 'all' ? tasks : tasks.filter((t) => t.status === filter);
+  const filteredTasks = tasks.filter((t) => {
+    const matchesStatus = filter === 'all' || t.status === filter;
+    const q = searchQuery.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      t.title.toLowerCase().includes(q) ||
+      (t.description || '').toLowerCase().includes(q) ||
+      (t.category || '').toLowerCase().includes(q);
+    return matchesStatus && matchesSearch;
+  });
   const statusColors = { todo: '#d97706', 'in-progress': '#0284c7', done: '#16a34a' };
 
   const dashboardElement = (
@@ -652,6 +692,8 @@ function AppContent() {
       onPrioritizeTasks={handlePrioritizeTasks}
       prioritizing={prioritizing}
       prioritySummary={prioritySummary}
+      searchQuery={searchQuery}
+      setSearchQuery={setSearchQuery}
       filter={filter}
       setFilter={setFilter}
       loading={loading}
