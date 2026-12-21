@@ -81,7 +81,7 @@ async function saveGeneratedTasks(req, res) {
         'SELECT * FROM tasks WHERE user_id = $1 ORDER BY created_at DESC',
         [req.user.id]
       );
-      io.emit('tasks-updated', allTasks.rows);
+      io.to(`user:${req.user.id}`).emit('tasks-updated', allTasks.rows);
     }
 
     return res.status(201).json({
@@ -129,7 +129,7 @@ async function saveBreakdown(req, res) {
         'SELECT * FROM tasks WHERE user_id = $1 ORDER BY created_at DESC',
         [req.user.id]
       );
-      io.emit('tasks-updated', allTasks.rows);
+      io.to(`user:${req.user.id}`).emit('tasks-updated', allTasks.rows);
     }
 
     return res.status(201).json({
@@ -146,7 +146,7 @@ async function prioritizeTasks(req, res) {
     const result = await prioritizeUserTasks(req.user.id);
 
     if (io) {
-      io.emit('tasks-updated', result.tasks);
+      io.to(`user:${req.user.id}`).emit('tasks-updated', result.tasks);
     }
 
     return res.status(200).json(result);

@@ -3,6 +3,7 @@ const cors = require('cors');
 const dotenv = require('dotenv');
 const http = require('http');
 const { Server } = require('socket.io');
+const jwt = require('jsonwebtoken');
 
 dotenv.config({ path: '../.env' });
 dotenv.config();
@@ -49,17 +50,23 @@ app.get('/health', (req, res) => {
   res.json({ status: 'ok', service: 'worksphere-ai-backend' });
 });
 
-// Socket.io connection
+const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-key-please-change';
+
+// Socket.io connection with JWT user-room isolation
 io.on('connection', (socket) => {
-  console.log('User connected:', socket.id);
+  try {
+    const token = socket.handshake?.auth?.token;
+    if (token) {
+      const decoded = jwt.verify(token, JWT_SECRET);
+      if (decoded?.id) {
+        socket.join(`user:${decoded.id}`);
+      }
+    }
+  } catch {
+    // Unauthenticated sockets do not join any user room
+  }
 
-  socket.on('task-updated', (data) => {
-    socket.broadcast.emit('task-updated', data);
-  });
-
-  socket.on('disconnect', () => {
-    console.log('User disconnected:', socket.id);
-  });
+  socket.on('disconnect', () => {});
 });
 
 const PORT = process.env.PORT || 5000;

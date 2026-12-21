@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { BrowserRouter as Router, Routes, Route, Link, useNavigate } from 'react-router-dom';
 import { Toaster, toast } from 'react-hot-toast';
+import { io } from 'socket.io-client';
 import './App.css';
 import Login from './auth/Login';
 import Register from './auth/Register';
@@ -13,6 +14,8 @@ import SmartSchedule from './components/SmartSchedule';
 import AiAssistant from './components/AiAssistant';
 import InsightsDashboard from './components/InsightsDashboard';
 import DeadlineRiskRadar from './components/DeadlineRiskRadar';
+import KanbanBoard from './components/KanbanBoard';
+import EditTaskModal from './components/EditTaskModal';
 import AboutProject from './components/AboutProject';
 
 interface Task {
@@ -29,6 +32,7 @@ interface Task {
   due_date?: string | null;
   priority_score?: number | null;
   priority_reason?: string | null;
+  blocked_by_titles?: string[];
   createdAt?: string;
 }
 
@@ -65,6 +69,7 @@ function TaskDashboard({
   addTask,
   updateTask,
   deleteTask,
+  onEditTask,
   onBreakdownTask,
   breakingDownId,
   onPrioritizeTasks,
@@ -78,6 +83,7 @@ function TaskDashboard({
   onRequireAuth
 }: any) {
   const [activeSection, setActiveSection] = useState<NavSection>('overview');
+  const [boardLayout, setBoardLayout] = useState<'list' | 'kanban'>('kanban');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     const saved = localStorage.getItem('worksphere_theme');
@@ -148,6 +154,9 @@ function TaskDashboard({
               {task.priority_reason && (
                 <p className="priority-reason">🎯 {task.priority_reason}</p>
               )}
+              {task.blocked_by_titles && task.blocked_by_titles.length > 0 && (
+                <p className="ai-warning-text">🔒 Blocked by: {task.blocked_by_titles.join(', ')}</p>
+              )}
               {(task.category || task.estimated_minutes || task.due_date) && (
                 <p className="task-meta">
                   {task.category ? `📁 ${task.category}` : ''}
@@ -163,6 +172,7 @@ function TaskDashboard({
                     {task.status === 'todo' ? '▶ Start' : '✅ Complete'}
                   </button>
                 )}
+                <button onClick={() => onEditTask(task)}>✏️ Edit</button>
                 {task.status !== 'done' && (
                   <button onClick={() => onBreakdownTask(task)} disabled={breakingDownId === task.id}>
                     {breakingDownId === task.id ? 'Breaking down...' : '⚡ Break Down'}
@@ -354,9 +364,25 @@ function TaskDashboard({
                     </button>
                   ))}
                 </div>
-                <button type="button" className="btn-small" onClick={onPrioritizeTasks} disabled={prioritizing}>
-                  {prioritizing ? 'Scoring...' : '🎯 Smart Prioritize'}
-                </button>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className={boardLayout === 'kanban' ? 'btn-small' : 'btn-secondary btn-inline'}
+                    onClick={() => setBoardLayout('kanban')}
+                  >
+                    🗂 Kanban
+                  </button>
+                  <button
+                    type="button"
+                    className={boardLayout === 'list' ? 'btn-small' : 'btn-secondary btn-inline'}
+                    onClick={() => setBoardLayout('list')}
+                  >
+                    ☰ List
+                  </button>
+                  <button type="button" className="btn-small" onClick={onPrioritizeTasks} disabled={prioritizing}>
+                    {prioritizing ? 'Scoring...' : '🎯 Smart Prioritize'}
+                  </button>
+                </div>
               </div>
 
               {prioritySummary && (
@@ -365,7 +391,18 @@ function TaskDashboard({
                 </div>
               )}
 
-              {renderTaskList()}
+              {boardLayout === 'kanban' && token ? (
+                <KanbanBoard
+                  tasks={tasks}
+                  onMoveTask={(id, status) => updateTask(id, { status })}
+                  onEditTask={(t) => onEditTask(t)}
+                  onBreakdownTask={onBreakdownTask}
+                  onDeleteTask={deleteTask}
+                  breakingDownId={breakingDownId}
+                />
+              ) : (
+                renderTaskList()
+              )}
             </div>
           )}
 
@@ -456,6 +493,7 @@ function AppContent() {
   const [loading, setLoading] = useState(false);
   const [prioritizing, setPrioritizing] = useState(false);
   const [prioritySummary, setPrioritySummary] = useState<string | null>(null);
+  const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [breakingDownId, setBreakingDownId] = useState<number | null>(null);
   const [breakdownDraft, setBreakdownDraft] = useState<{
     parentTask: { id: number; title: string };
@@ -480,7 +518,20 @@ function AppContent() {
   }, []);
 
   useEffect(() => {
-    if (token) fetchTasks();
+    if (!token) return;
+    fetchTasks();
+
+    const apiUrl = process.env.REACT_APP_API_URL || 'http://localhost:5000';
+    const socket = io(apiUrl, { auth: { token } });
+    socket.on('tasks-updated', (updatedTasks: Task[]) => {
+      if (Array.isArray(updatedTasks)) {
+        setTasks(updatedTasks);
+      }
+    });
+
+    return () => {
+      socket.disconnect();
+    };
   }, [token, fetchTasks]);
 
   const addTask = async () => {
@@ -595,6 +646,7 @@ function AppContent() {
       addTask={addTask}
       updateTask={updateTask}
       deleteTask={deleteTask}
+      onEditTask={(t: Task) => setEditingTask(t)}
       onBreakdownTask={handleBreakdownTask}
       breakingDownId={breakingDownId}
       onPrioritizeTasks={handlePrioritizeTasks}
@@ -623,6 +675,13 @@ function AppContent() {
           initialSubtasks={breakdownDraft.subtasks}
           onClose={() => setBreakdownDraft(null)}
           onSaved={fetchTasks}
+        />
+      )}
+      {editingTask && (
+        <EditTaskModal
+          task={editingTask}
+          onSave={updateTask}
+          onClose={() => setEditingTask(null)}
         />
       )}
     </>

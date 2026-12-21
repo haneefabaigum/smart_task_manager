@@ -120,7 +120,7 @@ describe('WorkSphere AI API Integration Tests (Mocked DB & AI)', () => {
 
     expect(res.status).toBe(200);
     expect(pool.query).toHaveBeenCalledWith(
-      expect.stringContaining('WHERE user_id = $1'),
+      expect.stringContaining('WHERE t.user_id = $1'),
       [42]
     );
   });

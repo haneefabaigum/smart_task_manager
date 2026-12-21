@@ -81,7 +81,18 @@ export const api = {
     return res.json();
   },
 
-  async updateTask(id: number, updates: { status?: string; title?: string; description?: string }) {
+  async updateTask(
+    id: number,
+    updates: {
+      status?: string;
+      title?: string;
+      description?: string;
+      priority?: string;
+      category?: string | null;
+      estimated_minutes?: number | null;
+      due_date?: string | null;
+    }
+  ) {
     const res = await fetch(`${API_URL}/api/tasks/${id}`, {
       method: 'PUT',
       headers: getHeaders(),

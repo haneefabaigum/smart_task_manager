@@ -11,12 +11,24 @@ const router = express.Router();
 // 🔒 Protect ALL task routes with JWT authentication
 router.use(authenticate);
 
-// GET tasks ONLY for the logged-in user
+// GET tasks ONLY for the logged-in user (including unfinished blocker titles)
 router.get('/tasks', async (req, res) => {
   try {
     const userId = req.user.id;
     const result = await pool.query(
-      'SELECT * FROM tasks WHERE user_id = $1 ORDER BY created_at DESC',
+      `SELECT t.*,
+              COALESCE(
+                (
+                  SELECT json_agg(prereq.title)
+                  FROM task_dependencies td
+                  JOIN tasks prereq ON prereq.id = td.depends_on_task_id
+                  WHERE td.task_id = t.id AND prereq.status <> 'done'
+                ),
+                '[]'::json
+              ) AS blocked_by_titles
+       FROM tasks t
+       WHERE t.user_id = $1
+       ORDER BY t.created_at DESC`,
       [userId]
     );
     res.json(result.rows);
@@ -44,7 +56,7 @@ router.post('/tasks', async (req, res) => {
 
     if (io) {
       const allTasks = await pool.query('SELECT * FROM tasks WHERE user_id = $1 ORDER BY created_at DESC', [userId]);
-      io.emit('tasks-updated', allTasks.rows);
+      io.to(`user:${userId}`).emit('tasks-updated', allTasks.rows);
     }
 
     res.status(201).json(task);
@@ -80,7 +92,7 @@ router.post('/tasks/ai-generate', async (req, res) => {
     // Emit updated tasks list via Socket.io
     if (io) {
       const allTasks = await pool.query('SELECT * FROM tasks WHERE user_id = $1 ORDER BY created_at DESC', [userId]);
-      io.emit('tasks-updated', allTasks.rows);
+      io.to(`user:${userId}`).emit('tasks-updated', allTasks.rows);
     }
 
     res.status(201).json({
@@ -98,7 +110,7 @@ router.put('/tasks/:id', async (req, res) => {
   try {
     const id = parseInt(req.params.id);
     const userId = req.user.id;
-    const { status, title, description, priority } = req.body;
+    const { status, title, description, priority, category, estimated_minutes, due_date } = req.body;
 
     const fields = [];
     const values = [];
@@ -116,6 +128,9 @@ router.put('/tasks/:id', async (req, res) => {
     if (title !== undefined) { fields.push(`title = $${paramIndex++}`); values.push(title.trim()); }
     if (description !== undefined) { fields.push(`description = $${paramIndex++}`); values.push(description.trim()); }
     if (priority !== undefined) { fields.push(`priority = $${paramIndex++}`); values.push(priority); }
+    if (category !== undefined) { fields.push(`category = $${paramIndex++}`); values.push(category ? category.trim() : null); }
+    if (estimated_minutes !== undefined) { fields.push(`estimated_minutes = $${paramIndex++}`); values.push(estimated_minutes || null); }
+    if (due_date !== undefined) { fields.push(`due_date = $${paramIndex++}`); values.push(due_date || null); }
 
     if (fields.length === 0) {
       return res.status(400).json({ error: 'No fields to update' });
@@ -133,7 +148,7 @@ router.put('/tasks/:id', async (req, res) => {
 
     if (io) {
       const allTasks = await pool.query('SELECT * FROM tasks WHERE user_id = $1 ORDER BY created_at DESC', [userId]);
-      io.emit('tasks-updated', allTasks.rows);
+      io.to(`user:${userId}`).emit('tasks-updated', allTasks.rows);
     }
 
     res.json(result.rows[0]);
@@ -160,7 +175,7 @@ router.delete('/tasks/:id', async (req, res) => {
 
     if (io) {
       const allTasks = await pool.query('SELECT * FROM tasks WHERE user_id = $1 ORDER BY created_at DESC', [userId]);
-      io.emit('tasks-updated', allTasks.rows);
+      io.to(`user:${userId}`).emit('tasks-updated', allTasks.rows);
     }
 
     res.json({ message: 'Task deleted successfully' });
