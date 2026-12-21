@@ -3,6 +3,8 @@ const pool = require('../config/database');
 const authenticate = require('../middleware/auth');
 const { generateTasksFromGoal } = require('../services/aiServices');
 const { calculateTaskPriority } = require('../services/ai/prioritization.service');
+const eventBus = require('../events/eventBus');
+const { invalidateUserCache } = require('../services/ai/ai-cache.service');
 
 let io;
 module.exports.setIo = (socketIo) => { io = socketIo; };
@@ -181,7 +183,9 @@ router.put('/tasks/:id', async (req, res) => {
           });
         }
       }
+      eventBus.emit('task.completed', { userId, taskId: id, unblockedCount: automationEvents.length });
     }
+    invalidateUserCache(userId);
 
     if (io) {
       const allTasks = await pool.query(

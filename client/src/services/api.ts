@@ -410,5 +410,46 @@ export const api = {
       throw new Error(err.error || 'Failed to load predictive briefing');
     }
     return res.json();
+  },
+
+  async submitAiFeedback(feature: string, rating: 'helpful' | 'not_helpful') {
+    const res = await fetch(`${API_URL}/api/ai/feedback`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({ feature, rating })
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to submit feedback');
+    }
+    return res.json();
+  },
+
+  async getDeveloperKeys() {
+    const res = await fetch(`${API_URL}/api/developer/keys`, { headers: getHeaders() });
+    if (!res.ok) throw new Error('Failed to load API keys');
+    return res.json();
+  },
+
+  async createDeveloperKey(name: string) {
+    const res = await fetch(`${API_URL}/api/developer/keys`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({ name })
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to create API key');
+    }
+    return res.json();
+  },
+
+  async revokeDeveloperKey(id: number) {
+    const res = await fetch(`${API_URL}/api/developer/keys/${id}`, {
+      method: 'DELETE',
+      headers: getHeaders()
+    });
+    if (!res.ok) throw new Error('Failed to revoke API key');
+    return res.json();
   }
 };

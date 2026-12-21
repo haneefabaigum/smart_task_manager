@@ -11,6 +11,9 @@ export default function AdminDashboard({ isAuthenticated, onRequireAuth }: Admin
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [forbidden, setForbidden] = useState(false);
+  const [apiKeys, setApiKeys] = useState<any[]>([]);
+  const [newKeyName, setNewKeyName] = useState('');
+  const [createdRawKey, setCreatedRawKey] = useState<string | null>(null);
 
   const loadOverview = useCallback(async () => {
     if (!isAuthenticated) return;
@@ -19,6 +22,7 @@ export default function AdminDashboard({ isAuthenticated, onRequireAuth }: Admin
     try {
       const res = await api.getAdminOverview();
       setData(res);
+      api.getDeveloperKeys().then((k) => setApiKeys(k.keys || [])).catch(() => {});
     } catch (err: any) {
       if (err.status === 403) {
         setForbidden(true);
@@ -172,6 +176,79 @@ export default function AdminDashboard({ isAuthenticated, onRequireAuth }: Admin
                     <td>{log.provider || '—'} / {log.model || '—'}</td>
                     <td>{log.total_tokens ?? '—'}</td>
                     <td>{String(log.created_at).slice(0, 19).replace('T', ' ')}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <h4 style={{ marginTop: '24px', marginBottom: '10px' }}>🔑 Developer API Keys (`/api/v1/tasks`)</h4>
+        <div className="ai-subtask-row" style={{ marginBottom: '10px' }}>
+          <input
+            type="text"
+            placeholder="Key name (e.g., CI Script)"
+            value={newKeyName}
+            onChange={(e) => setNewKeyName(e.target.value)}
+            className="modal-input"
+            style={{ flex: 1 }}
+          />
+          <button
+            type="button"
+            className="btn-small"
+            onClick={async () => {
+              if (newKeyName.trim().length < 2) return;
+              try {
+                const res = await api.createDeveloperKey(newKeyName.trim());
+                setCreatedRawKey(res.apiKey);
+                setApiKeys((prev) => [res.keyMeta, ...prev]);
+                setNewKeyName('');
+                toast.success('API key created! Copy it now.');
+              } catch (err: any) {
+                toast.error(err.message || 'Failed to create key');
+              }
+            }}
+          >
+            Generate API Key
+          </button>
+        </div>
+        {createdRawKey && (
+          <div className="priority-banner" style={{ marginBottom: '10px', borderRadius: '8px' }}>
+            <strong>Copy your key now (shown once):</strong> <code>{createdRawKey}</code>
+          </div>
+        )}
+        <div className="table-scroll">
+          <table className="plan-table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Prefix</th>
+                <th>Last Used</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {apiKeys.length === 0 ? (
+                <tr><td colSpan={4} style={{ textAlign: 'center', color: '#94a3b8' }}>No developer API keys created.</td></tr>
+              ) : (
+                apiKeys.map((k) => (
+                  <tr key={k.id}>
+                    <td>{k.name}</td>
+                    <td><code>{k.key_prefix}...</code></td>
+                    <td>{k.last_used_at ? String(k.last_used_at).slice(0, 19).replace('T', ' ') : 'Never'}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className="delete-btn btn-small"
+                        onClick={async () => {
+                          await api.revokeDeveloperKey(k.id);
+                          setApiKeys((prev) => prev.filter((item) => item.id !== k.id));
+                          toast.success('API key revoked');
+                        }}
+                      >
+                        Revoke
+                      </button>
+                    </td>
                   </tr>
                 ))
               )}

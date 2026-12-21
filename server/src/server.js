@@ -6,6 +6,8 @@ const { Server } = require('socket.io');
 const jwt = require('jsonwebtoken');
 const helmet = require('helmet');
 const { rateLimit } = require('express-rate-limit');
+const { requestObservability } = require('./middleware/observability');
+const pool = require('./config/database');
 
 dotenv.config({ path: '../.env' });
 dotenv.config();
@@ -20,8 +22,9 @@ const io = new Server(server, {
   }
 });
 
-// Security Middleware
+// Security & Observability Middleware
 app.use(helmet());
+app.use(requestObservability);
 const allowedOrigins = process.env.FRONTEND_URL
   ? process.env.FRONTEND_URL.split(',').map((o) => o.trim())
   : '*';
@@ -42,11 +45,16 @@ app.use('/api', globalApiLimiter);
 const authRoutes = require('./routes/auth');
 app.use('/api/auth', authRoutes);
 
-// 2. Admin routes (protected + admin role required)
+// 2. Admin routes (protected + RBAC permissions)
 const adminRoutes = require('./routes/admin');
 app.use('/api/admin', adminRoutes);
 
-// 3. WorkSphere AI routes (protected + rate limited)
+// 3. Developer API & Key Management
+const { keyManagementRouter, publicV1Router } = require('./routes/developer');
+app.use('/api/developer', keyManagementRouter);
+app.use('/api/v1', publicV1Router);
+
+// 4. WorkSphere AI routes (protected + rate limited)
 const aiRoutes = require('./routes/ai');
 if (aiRoutes.setIo) {
   aiRoutes.setIo(io);
@@ -67,6 +75,26 @@ app.get('/', (req, res) => {
 
 app.get('/health', (req, res) => {
   res.json({ status: 'ok', service: 'worksphere-ai-backend' });
+});
+
+app.get('/health/metrics', async (req, res) => {
+  let dbOk = false;
+  let dbLatencyMs = null;
+  try {
+    const t0 = Date.now();
+    await pool.query('SELECT 1');
+    dbLatencyMs = Date.now() - t0;
+    dbOk = true;
+  } catch {
+    dbOk = false;
+  }
+  res.json({
+    status: dbOk ? 'ok' : 'degraded',
+    uptimeSeconds: Math.round(process.uptime()),
+    memoryMb: Math.round(process.memoryUsage().rss / (1024 * 1024)),
+    dbOk,
+    dbLatencyMs
+  });
 });
 
 const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-key-please-change';

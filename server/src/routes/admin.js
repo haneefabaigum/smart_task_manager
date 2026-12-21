@@ -1,15 +1,15 @@
 const express = require('express');
 const pool = require('../config/database');
 const authenticate = require('../middleware/auth');
-const requireAdmin = require('../middleware/requireAdmin');
+const { requirePermission } = require('../middleware/rbac');
+const { recordAuditLog } = require('../services/audit.service');
 
 const router = express.Router();
 
 router.use(authenticate);
-router.use(requireAdmin);
 
 // GET /api/admin/overview - Platform-wide metrics, users list, and AI usage logs
-router.get('/overview', async (req, res) => {
+router.get('/overview', requirePermission('admin:read'), async (req, res) => {
   try {
     const [totalsRes, usersRes, aiLogsRes] = await Promise.all([
       pool.query(`
@@ -49,7 +49,7 @@ router.get('/overview', async (req, res) => {
 });
 
 // PATCH /api/admin/users/:id/role - Promote or demote user role
-router.patch('/users/:id/role', async (req, res) => {
+router.patch('/users/:id/role', requirePermission('users:manage'), async (req, res) => {
   try {
     const targetId = parseInt(req.params.id, 10);
     const role = req.body?.role;
@@ -68,6 +68,14 @@ router.patch('/users/:id/role', async (req, res) => {
     if (updated.rows.length === 0) {
       return res.status(404).json({ error: 'User not found' });
     }
+
+    await recordAuditLog({
+      userId: req.user.id,
+      action: 'user.role_updated',
+      resource: 'users',
+      ipAddress: req.ip,
+      metadata: { targetId, newRole: role }
+    });
 
     res.json({ user: updated.rows[0] });
   } catch (err) {

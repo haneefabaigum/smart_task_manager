@@ -82,8 +82,31 @@ export default function InsightsDashboard({ isAuthenticated, onRequireAuth }: In
       </div>
 
       {recommendation && (
-        <div className="priority-banner">
-          <strong>🤖 AI Recommendation:</strong> {recommendation}
+        <div className="priority-banner" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+          <div>
+            <strong>🤖 AI Recommendation:</strong> {recommendation}
+            {data.explainability && (
+              <div className="ai-muted-text" style={{ marginTop: '4px' }}>
+                Explainability: {data.explainability.method} · Confidence: {data.explainability.confidence}
+              </div>
+            )}
+          </div>
+          <div style={{ display: 'flex', gap: '6px' }}>
+            <button
+              type="button"
+              className="btn-secondary btn-small"
+              onClick={() => api.submitAiFeedback('productivity_insights', 'helpful').then(() => toast.success('Feedback recorded!')).catch(() => {})}
+            >
+              👍 Helpful
+            </button>
+            <button
+              type="button"
+              className="btn-secondary btn-small"
+              onClick={() => api.submitAiFeedback('productivity_insights', 'not_helpful').then(() => toast('Feedback recorded—AI will adapt!', { icon: '🧠' })).catch(() => {})}
+            >
+              👎
+            </button>
+          </div>
         </div>
       )}
 

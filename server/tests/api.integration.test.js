@@ -188,4 +188,15 @@ describe('WorkSphere AI API Integration Tests (Mocked DB & AI)', () => {
     expect(res.body.criticReview.approved).toBe(true);
     expect(res.body.dayOneSchedule.length).toBeGreaterThanOrEqual(2);
   });
+
+  test('Observability X-Request-Id and /health/metrics work, and Developer API rejects missing x-api-key', async () => {
+    pool.query.mockResolvedValueOnce({ rows: [{ '?column?': 1 }] });
+    const metricsRes = await request(app).get('/health/metrics');
+    expect(metricsRes.status).toBe(200);
+    expect(metricsRes.headers['x-request-id']).toBeDefined();
+    expect(metricsRes.body.dbOk).toBe(true);
+
+    const devRes = await request(app).get('/api/v1/tasks');
+    expect(devRes.status).toBe(401);
+  });
 });

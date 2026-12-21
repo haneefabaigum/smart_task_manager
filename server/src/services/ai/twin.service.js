@@ -1,6 +1,7 @@
 const pool = require('../../config/database');
 const { generateCompletion } = require('./ai-provider.service');
 const { logAiUsage } = require('./task-generation.service');
+const { getCached, setCached } = require('./ai-cache.service');
 
 function buildTwinSummaryFallback(profile) {
   if (profile.completedCount === 0) {
@@ -20,6 +21,12 @@ function buildTwinSummaryFallback(profile) {
 }
 
 async function getProductivityTwin(userId) {
+  const cacheKey = `user:${userId}:twin`;
+  const cached = getCached(cacheKey);
+  if (cached) {
+    return { ...cached, cached: true };
+  }
+
   const [countsRes, dayRes, windowRes, catRes, calibRes] = await Promise.all([
     pool.query(
       `SELECT
@@ -131,11 +138,20 @@ async function getProductivityTwin(userId) {
     twinInsight = buildTwinSummaryFallback(profile);
   }
 
-  return {
+  const payload = {
     profile,
     twinInsight,
-    source
+    source,
+    explainability: {
+      method: 'Behavioral SQL profiling + LLM summary',
+      dataSources: ['tasks'],
+      factors: ['peakDay', 'peakTimeWindow', 'weeklyVelocity', 'estimationRatio'],
+      confidence: completedCount >= 5 ? 'high' : 'low'
+    }
   };
+
+  setCached(cacheKey, payload, 60 * 1000);
+  return payload;
 }
 
 module.exports = {

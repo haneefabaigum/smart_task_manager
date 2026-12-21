@@ -29,6 +29,8 @@ router.post('/apply-replan', aiController.applyReplan);
 router.post('/multi-agent-plan', aiController.multiAgentPlan);
 router.post('/autonomous-run', aiController.autonomousRun);
 router.get('/predictive-briefing', aiController.predictiveBriefing);
+router.post('/feedback', aiController.submitFeedback);
+router.get('/feedback/stats', aiController.feedbackStats);
 
 module.exports = router;
 module.exports.setIo = aiController.setIo;

@@ -1,6 +1,7 @@
 const pool = require('../../config/database');
 const { generateCompletion } = require('./ai-provider.service');
 const { logAiUsage } = require('./task-generation.service');
+const { getCached, setCached } = require('./ai-cache.service');
 
 function buildFallbackRecommendation(metrics) {
   if (metrics.totalTasks === 0) {
@@ -22,6 +23,12 @@ function buildFallbackRecommendation(metrics) {
 }
 
 async function getProductivityInsights(userId) {
+  const cacheKey = `user:${userId}:insights`;
+  const cached = getCached(cacheKey);
+  if (cached) {
+    return { ...cached, cached: true };
+  }
+
   const summaryRes = await pool.query(
     `SELECT
        COUNT(*)::int AS total_tasks,
@@ -171,11 +178,20 @@ async function getProductivityInsights(userId) {
     recommendation = buildFallbackRecommendation(metrics);
   }
 
-  return {
+  const payload = {
     metrics,
     recommendation,
-    source
+    source,
+    explainability: {
+      method: 'SQL aggregation + LLM interpretation',
+      dataSources: ['tasks'],
+      factors: ['completionPercentage', 'overdueTasks', 'weeklyTrend', 'delayedCategories'],
+      confidence: totalTasks >= 5 ? 'high' : 'low'
+    }
   };
+
+  setCached(cacheKey, payload, 60 * 1000);
+  return payload;
 }
 
 module.exports = {

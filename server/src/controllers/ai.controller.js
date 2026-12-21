@@ -44,6 +44,7 @@ const {
 const { runMultiAgentPipeline } = require('../services/ai/multi-agent.service');
 const { runAutonomousCycle } = require('../services/ai/autonomous.service');
 const { getPredictiveBriefing } = require('../services/ai/predictive-briefing.service');
+const { recordFeedback, getFeedbackStats } = require('../services/ai/feedback.service');
 const { AiProviderError } = require('../services/ai/ai-provider.service');
 
 let io;
@@ -391,6 +392,33 @@ async function predictiveBriefing(req, res) {
   }
 }
 
+async function submitFeedback(req, res) {
+  const feature = String(req.body?.feature || '').trim();
+  const rating = req.body?.rating;
+  if (!feature || !['helpful', 'not_helpful'].includes(rating)) {
+    return res.status(400).json({ error: 'Valid feature and rating (helpful | not_helpful) are required' });
+  }
+  try {
+    const feedback = await recordFeedback(req.user.id, {
+      feature,
+      rating,
+      comment: req.body?.comment ? String(req.body.comment).slice(0, 400) : null
+    });
+    return res.status(201).json({ feedback });
+  } catch (err) {
+    return handleControllerError(res, err, 'Failed to save feedback');
+  }
+}
+
+async function feedbackStats(req, res) {
+  try {
+    const stats = await getFeedbackStats(req.user.id);
+    return res.status(200).json(stats);
+  } catch (err) {
+    return handleControllerError(res, err, 'Failed to load feedback stats');
+  }
+}
+
 module.exports = {
   setIo,
   generateTasks,
@@ -413,5 +441,7 @@ module.exports = {
   applyReplan,
   multiAgentPlan,
   autonomousRun,
-  predictiveBriefing
+  predictiveBriefing,
+  submitFeedback,
+  feedbackStats
 };
