@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const { recordApiLatency } = require('../services/telemetry.service');
 
 function requestObservability(req, res, next) {
   const requestId = req.headers['x-request-id'] || crypto.randomUUID();
@@ -7,8 +8,9 @@ function requestObservability(req, res, next) {
   res.setHeader('X-Request-Id', requestId);
 
   res.on('finish', () => {
-    if (process.env.NODE_ENV === 'test') return;
     const durationMs = Date.now() - start;
+    recordApiLatency(durationMs);
+    if (process.env.NODE_ENV === 'test') return;
     console.log(
       JSON.stringify({
         ts: new Date().toISOString(),

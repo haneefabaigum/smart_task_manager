@@ -2,6 +2,7 @@ const { generateTaskPlan } = require('./task-generation.service');
 const { calculateTaskPriority } = require('./prioritization.service');
 const { validateDependencies } = require('./task-breakdown.service');
 const { buildDeterministicSchedule, validateScheduleBlocks } = require('./scheduling.service');
+const { recordAgentOutcome } = require('../telemetry.service');
 
 /**
  * Orchestrates 4 specialized agents:
@@ -113,6 +114,12 @@ async function runMultiAgentPipeline(userId, { goal, dailyHours = 4 }) {
     agent: 'Critic Agent',
     status: criticReview.approved ? 'approved' : 'flagged',
     detail: criticReview.summary
+  });
+
+  recordAgentOutcome({
+    success: true,
+    schemaValid: true,
+    scheduleValid: schedCheck.valid
   });
 
   return {

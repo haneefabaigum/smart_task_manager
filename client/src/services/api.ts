@@ -469,5 +469,13 @@ export const api = {
     });
     if (!res.ok) throw new Error('Failed to load Chief of Staff briefing');
     return res.json();
+  },
+
+  async getEvaluationMetrics() {
+    const res = await fetch(`${API_URL}/api/admin/evaluation-metrics`, {
+      headers: getHeaders()
+    });
+    if (!res.ok) throw new Error('Failed to load evaluation metrics');
+    return res.json();
   }
 };

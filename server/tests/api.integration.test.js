@@ -223,4 +223,31 @@ describe('WorkSphere AI API Integration Tests (Mocked DB & AI)', () => {
     expect(res.body.totalCapacityHours).toBe(10);
     expect(res.body.stressLevel).toBe('Overloaded');
   });
+
+  test('GET /api/admin/evaluation-metrics returns all 8 system evaluation metrics for admin', async () => {
+    pool.query.mockImplementation((sql) => {
+      if (sql.includes('SELECT role FROM users')) {
+        return Promise.resolve({ rows: [{ role: 'admin' }] });
+      }
+      if (sql.includes('FROM ai_usage_logs')) {
+        return Promise.resolve({ rows: [{ total_calls: 4, avg_tokens_per_call: 250, total_tokens: 1000 }] });
+      }
+      if (sql.includes('FROM ai_feedback')) {
+        return Promise.resolve({ rows: [{ total: 5, helpful: 4 }] });
+      }
+      if (sql.includes('FROM tasks')) {
+        return Promise.resolve({ rows: [{ sample_count: 3, avg_error_min: 12.5 }] });
+      }
+      return Promise.resolve({ rows: [{ '?column?': 1 }] });
+    });
+
+    const res = await request(app)
+      .get('/api/admin/evaluation-metrics')
+      .set('Authorization', `Bearer ${userToken}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.metrics).toHaveLength(8);
+    expect(res.body.metrics.map((m) => m.metric)).toContain('AI Accuracy');
+    expect(res.body.metrics.map((m) => m.metric)).toContain('User Satisfaction');
+  });
 });

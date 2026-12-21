@@ -3,6 +3,7 @@ const pool = require('../config/database');
 const authenticate = require('../middleware/auth');
 const { requirePermission } = require('../middleware/rbac');
 const { recordAuditLog } = require('../services/audit.service');
+const { getEvaluationMetrics } = require('../services/telemetry.service');
 
 const router = express.Router();
 
@@ -81,6 +82,17 @@ router.patch('/users/:id/role', requirePermission('users:manage'), async (req, r
   } catch (err) {
     console.error('[Admin Role Update Error]:', err.message);
     res.status(500).json({ error: 'Failed to update user role' });
+  }
+});
+
+// GET /api/admin/evaluation-metrics - 8-dimension system evaluation metrics
+router.get('/evaluation-metrics', requirePermission('admin:read'), async (req, res) => {
+  try {
+    const report = await getEvaluationMetrics();
+    res.json(report);
+  } catch (err) {
+    console.error('[Evaluation Metrics Error]:', err.message);
+    res.status(500).json({ error: 'Failed to compute evaluation metrics' });
   }
 });
 

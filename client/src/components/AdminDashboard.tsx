@@ -12,6 +12,7 @@ export default function AdminDashboard({ isAuthenticated, onRequireAuth }: Admin
   const [loading, setLoading] = useState(false);
   const [forbidden, setForbidden] = useState(false);
   const [apiKeys, setApiKeys] = useState<any[]>([]);
+  const [evalMetrics, setEvalMetrics] = useState<any[]>([]);
   const [newKeyName, setNewKeyName] = useState('');
   const [createdRawKey, setCreatedRawKey] = useState<string | null>(null);
 
@@ -23,6 +24,7 @@ export default function AdminDashboard({ isAuthenticated, onRequireAuth }: Admin
       const res = await api.getAdminOverview();
       setData(res);
       api.getDeveloperKeys().then((k) => setApiKeys(k.keys || [])).catch(() => {});
+      api.getEvaluationMetrics().then((m) => setEvalMetrics(m.metrics || [])).catch(() => {});
     } catch (err: any) {
       if (err.status === 403) {
         setForbidden(true);
@@ -181,6 +183,19 @@ export default function AdminDashboard({ isAuthenticated, onRequireAuth }: Admin
               )}
             </tbody>
           </table>
+        </div>
+
+        <h4 style={{ marginTop: '24px', marginBottom: '10px' }}>📈 System Evaluation Metrics</h4>
+        <div className="about-grid" style={{ marginBottom: '24px' }}>
+          {evalMetrics.map((m) => (
+            <div key={m.metric} className="about-card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                <strong>{m.metric}</strong>
+                <span className="pill pill-status-in-progress">{m.value}</span>
+              </div>
+              <p style={{ marginBottom: 0 }}>{m.detail}</p>
+            </div>
+          ))}
         </div>
 
         <h4 style={{ marginTop: '24px', marginBottom: '10px' }}>🔑 Developer API Keys (`/api/v1/tasks`)</h4>
