@@ -1,6 +1,7 @@
 const express = require('express');
 const pool = require('../config/database');
 const authenticate = require('../middleware/auth');
+const { generateTasksFromGoal } = require('../services/aiServices');
 
 let io;
 module.exports.setIo = (socketIo) => { io = socketIo; };
@@ -53,6 +54,45 @@ router.post('/tasks', async (req, res) => {
   }
 });
 
+// POST /api/tasks/ai-generate - Generate sub-tasks from a high-level goal using AI
+router.post('/tasks/ai-generate', async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const { goal } = req.body;
+
+    if (!goal || !goal.trim()) {
+      return res.status(400).json({ error: 'Goal description is required' });
+    }
+
+    // Call Gemini AI service
+    const generatedTasks = await generateTasksFromGoal(goal.trim());
+
+    // Insert generated tasks into database
+    const savedTasks = [];
+    for (const item of generatedTasks) {
+      const result = await pool.query(
+        'INSERT INTO tasks (title, description, status, priority, user_id) VALUES ($1, $2, $3, $4, $5) RETURNING *',
+        [item.title, item.description || 'AI Generated Sub-task', 'todo', item.priority || 'medium', userId]
+      );
+      savedTasks.push(result.rows[0]);
+    }
+
+    // Emit updated tasks list via Socket.io
+    if (io) {
+      const allTasks = await pool.query('SELECT * FROM tasks WHERE user_id = $1 ORDER BY created_at DESC', [userId]);
+      io.emit('tasks-updated', allTasks.rows);
+    }
+
+    res.status(201).json({
+      message: `Generated ${savedTasks.length} tasks successfully!`,
+      tasks: savedTasks
+    });
+  } catch (error) {
+    console.error('AI Generation Error:', error);
+    res.status(500).json({ error: error.message || 'Failed to generate tasks using AI' });
+  }
+});
+
 // PUT update task ONLY if it belongs to the logged-in user
 router.put('/tasks/:id', async (req, res) => {
   try {
@@ -64,7 +104,15 @@ router.put('/tasks/:id', async (req, res) => {
     const values = [];
     let paramIndex = 1;
 
-    if (status !== undefined) { fields.push(`status = $${paramIndex++}`); values.push(status); }
+    if (status !== undefined) {
+      fields.push(`status = $${paramIndex++}`);
+      values.push(status);
+      if (status === 'done') {
+        fields.push('completed_at = CURRENT_TIMESTAMP');
+      } else {
+        fields.push('completed_at = NULL');
+      }
+    }
     if (title !== undefined) { fields.push(`title = $${paramIndex++}`); values.push(title.trim()); }
     if (description !== undefined) { fields.push(`description = $${paramIndex++}`); values.push(description.trim()); }
     if (priority !== undefined) { fields.push(`priority = $${paramIndex++}`); values.push(priority); }

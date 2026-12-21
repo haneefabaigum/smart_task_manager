@@ -1,10 +1,19 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Link, useNavigate } from 'react-router-dom';
 import { Toaster, toast } from 'react-hot-toast';
 import './App.css';
 import Login from './auth/Login';
 import Register from './auth/Register';
-import { api } from './services/api';
+import { api, BreakdownSubtask } from './services/api';
+import Sidebar, { NavSection } from './components/Sidebar';
+import AiTaskGenerator from './components/AiTaskGenerator';
+import TaskBreakdownModal from './components/TaskBreakdownModal';
+import PlanSheet from './components/PlanSheet';
+import SmartSchedule from './components/SmartSchedule';
+import AiAssistant from './components/AiAssistant';
+import InsightsDashboard from './components/InsightsDashboard';
+import DeadlineRiskRadar from './components/DeadlineRiskRadar';
+import AboutProject from './components/AboutProject';
 
 interface Task {
   id: number;
@@ -12,78 +21,454 @@ interface Task {
   description: string;
   status: 'todo' | 'in-progress' | 'done';
   priority: 'low' | 'medium' | 'high';
-  createdAt: string;
+  parent_task_id?: number | null;
+  category?: string | null;
+  estimated_minutes?: number | null;
+  completion_criteria?: string | null;
+  start_date?: string | null;
+  due_date?: string | null;
+  priority_score?: number | null;
+  priority_reason?: string | null;
+  createdAt?: string;
 }
 
-function TaskDashboard({ token, user, tasks, title, setTitle, description, setDescription, addTask, updateTask, deleteTask, filter, setFilter, loading, filteredTasks, statusColors }: any) {
-  return (
-    <div className="app">
-      <Toaster position="top-right" />
-      <header>
-        <h1>🎯 Smart Task Manager</h1>
-        <div className="header-buttons">
-          <span className="user-name">👋 {user?.username || 'User'}</span>
-          <button className="btn-logout" onClick={() => {
-            localStorage.removeItem('token');
-            localStorage.removeItem('user');
-            window.location.href = '/login';
-          }}>Logout</button>
-        </div>
-      </header>
+const getScoreTier = (score?: number | null) => {
+  if (score === null || score === undefined) return null;
+  if (score >= 80) return { label: 'Critical', cls: 'critical' };
+  if (score >= 60) return { label: 'High', cls: 'high' };
+  if (score >= 35) return { label: 'Medium', cls: 'medium' };
+  return { label: 'Low', cls: 'low' };
+};
 
-      <div className="container">
-        <div className="card add-task">
-          <h3>➕ Add New Task</h3>
-          <input type="text" placeholder="Task title" value={title} onChange={e => setTitle(e.target.value)} />
-          <input type="text" placeholder="Description" value={description} onChange={e => setDescription(e.target.value)} />
-          <button onClick={addTask} disabled={!title.trim() || loading}>{loading ? 'Adding...' : 'Add Task'}</button>
-        </div>
+const SECTION_TITLES: Record<NavSection, string> = {
+  overview: '🏠 Dashboard Overview',
+  'ai-generator': '✨ AI Plan Generator',
+  board: '📋 Task Board',
+  prioritize: '🎯 Smart Prioritization',
+  schedule: '🕒 Smart Daily Schedule',
+  assistant: '🤖 AI Productivity Assistant',
+  insights: '📊 Productivity Insights',
+  risks: '⚠️ Deadline Risk Radar',
+  'plan-sheet': '📅 30-Day Plan Sheet',
+  about: 'ℹ️ About WorkSphere AI'
+};
 
-        <div className="filters">
-          {(['all', 'todo', 'in-progress', 'done'] as const).map(f => (
-            <button key={f} className={filter === f ? 'active' : ''} onClick={() => setFilter(f)}>
-              {f === 'all' ? '📋 All' : f === 'todo' ? '📝 To Do' : f === 'in-progress' ? '⚡ In Progress' : '✅ Done'}
-            </button>
-          ))}
-        </div>
+function TaskDashboard({
+  token,
+  user,
+  tasks,
+  title,
+  setTitle,
+  description,
+  setDescription,
+  fetchTasks,
+  addTask,
+  updateTask,
+  deleteTask,
+  onBreakdownTask,
+  breakingDownId,
+  onPrioritizeTasks,
+  prioritizing,
+  prioritySummary,
+  filter,
+  setFilter,
+  loading,
+  filteredTasks,
+  statusColors,
+  onRequireAuth
+}: any) {
+  const [activeSection, setActiveSection] = useState<NavSection>('overview');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    const saved = localStorage.getItem('worksphere_theme');
+    return saved === 'light' ? 'light' : 'dark';
+  });
 
-        <div className="board">
-          {filteredTasks.length === 0 ? (
-            <div className="empty-state">{tasks.length === 0 ? '🎉 No tasks yet!' : `No ${filter} tasks`}</div>
-          ) : (
-            filteredTasks.map((task: Task) => (
-              <div key={task.id} className="task-card">
-                <div className="task-header">
-                  <h4>{task.title}</h4>
-                  <span className="status-badge" style={{ backgroundColor: statusColors[task.status] }}>{task.status.replace('-', ' ')}</span>
-                </div>
-                {task.description && <p className="task-desc">{task.description}</p>}
-                <div className="task-actions">
-                  {task.status !== 'done' && (
-                    <button onClick={() => updateTask(task.id, { status: task.status === 'todo' ? 'in-progress' : 'done' })}>
-                      {task.status === 'todo' ? '▶ Start' : '✅ Complete'}
-                    </button>
+  const toggleTheme = () => {
+    setTheme((prev) => {
+      const next = prev === 'dark' ? 'light' : 'dark';
+      localStorage.setItem('worksphere_theme', next);
+      return next;
+    });
+  };
+
+  const subtasksByParent = tasks.reduce((acc: Record<number, Task[]>, t: Task) => {
+    if (t.parent_task_id) {
+      acc[t.parent_task_id] = acc[t.parent_task_id] || [];
+      acc[t.parent_task_id].push(t);
+    }
+    return acc;
+  }, {});
+
+  const visibleTasks = filteredTasks.filter(
+    (t: Task) => !t.parent_task_id || !tasks.some((p: Task) => p.id === t.parent_task_id)
+  );
+
+  const todoCount = tasks.filter((t: Task) => t.status === 'todo').length;
+  const inProgressCount = tasks.filter((t: Task) => t.status === 'in-progress').length;
+  const doneCount = tasks.filter((t: Task) => t.status === 'done').length;
+
+  const renderTaskList = () => (
+    <div className="board">
+      {!token ? (
+        <div className="empty-state">
+          <p style={{ marginBottom: '12px' }}>
+            Welcome to <strong>WorkSphere AI</strong>! Sign up or log in to generate 15–30 day AI study & project plans, break down tasks, and save your progress.
+          </p>
+          <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
+            <Link to="/register" className="btn-primary" style={{ textDecoration: 'none' }}>Create Free Account</Link>
+            <Link to="/login" className="btn-nav-outline-dark">Sign In</Link>
+          </div>
+        </div>
+      ) : visibleTasks.length === 0 ? (
+        <div className="empty-state">
+          {tasks.length === 0 ? '🎉 No tasks yet! Use the AI Plan Generator or add your first task.' : `No ${filter} tasks`}
+        </div>
+      ) : (
+        visibleTasks.map((task: Task) => {
+          const childSubtasks = subtasksByParent[task.id] || [];
+          const scoreTier = getScoreTier(task.priority_score);
+          return (
+            <div key={task.id} className="task-card">
+              <div className="task-header">
+                <h4>{task.title}</h4>
+                <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
+                  {scoreTier && (
+                    <span className={`pill pill-score-${scoreTier.cls}`}>
+                      {scoreTier.label} · {task.priority_score}/100
+                    </span>
                   )}
-                  <button className="delete-btn" onClick={() => deleteTask(task.id)}>🗑 Delete</button>
+                  <span className={`pill pill-priority-${task.priority}`}>{task.priority}</span>
+                  <span className="status-badge" style={{ backgroundColor: statusColors[task.status] }}>
+                    {task.status.replace('-', ' ')}
+                  </span>
                 </div>
               </div>
-            ))
+              {task.description && <p className="task-desc">{task.description}</p>}
+              {task.priority_reason && (
+                <p className="priority-reason">🎯 {task.priority_reason}</p>
+              )}
+              {(task.category || task.estimated_minutes || task.due_date) && (
+                <p className="task-meta">
+                  {task.category ? `📁 ${task.category}` : ''}
+                  {task.category && task.estimated_minutes ? ' · ' : ''}
+                  {task.estimated_minutes ? `⏱ ${task.estimated_minutes} min` : ''}
+                  {(task.category || task.estimated_minutes) && task.due_date ? ' · ' : ''}
+                  {task.due_date ? `📅 Due ${String(task.due_date).slice(0, 10)}` : ''}
+                </p>
+              )}
+              <div className="task-actions">
+                {task.status !== 'done' && (
+                  <button onClick={() => updateTask(task.id, { status: task.status === 'todo' ? 'in-progress' : 'done' })}>
+                    {task.status === 'todo' ? '▶ Start' : '✅ Complete'}
+                  </button>
+                )}
+                {task.status !== 'done' && (
+                  <button onClick={() => onBreakdownTask(task)} disabled={breakingDownId === task.id}>
+                    {breakingDownId === task.id ? 'Breaking down...' : '⚡ Break Down'}
+                  </button>
+                )}
+                <button className="delete-btn" onClick={() => deleteTask(task.id)}>🗑 Delete</button>
+              </div>
+
+              {childSubtasks.length > 0 && (
+                <div className="subtasks-list">
+                  {childSubtasks.map((sub: Task) => (
+                    <div key={sub.id} className="subtask-item">
+                      <div className="task-header">
+                        <span style={{ fontWeight: 600, fontSize: '14px' }}>{sub.title}</span>
+                        <span className="status-badge" style={{ backgroundColor: statusColors[sub.status] }}>
+                          {sub.status.replace('-', ' ')}
+                        </span>
+                      </div>
+                      {sub.description && <p style={{ fontSize: '13px', color: '#52525b', margin: '4px 0' }}>{sub.description}</p>}
+                      {sub.completion_criteria && (
+                        <p style={{ fontSize: '12px', color: '#71717a', marginBottom: '6px' }}>Done when: {sub.completion_criteria}</p>
+                      )}
+                      <div className="task-actions">
+                        {sub.status !== 'done' && (
+                          <button onClick={() => updateTask(sub.id, { status: sub.status === 'todo' ? 'in-progress' : 'done' })}>
+                            {sub.status === 'todo' ? '▶ Start' : '✅ Complete'}
+                          </button>
+                        )}
+                        <button className="delete-btn" onClick={() => deleteTask(sub.id)}>🗑 Delete</button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })
+      )}
+    </div>
+  );
+
+  return (
+    <div className="app-shell" data-theme={theme}>
+      <Toaster position="top-right" />
+      <Sidebar
+        activeSection={activeSection}
+        onSelectSection={setActiveSection}
+        isOpen={sidebarOpen}
+        onOpen={() => setSidebarOpen(true)}
+        onClose={() => setSidebarOpen(false)}
+        token={token}
+        user={user}
+        taskCount={tasks.length}
+        doneCount={doneCount}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+      />
+
+      <div className="main-shell">
+        <header className="topbar">
+          <div className="topbar-left">
+            <button
+              type="button"
+              className="menu-toggle"
+              onClick={() => setSidebarOpen(true)}
+              aria-label="Open navigation menu"
+            >
+              ☰
+            </button>
+            <div>
+              <h2>{SECTION_TITLES[activeSection]}</h2>
+            </div>
+          </div>
+
+          <div className="header-buttons">
+            {token ? (
+              <>
+                <span className="user-name-dark">👋 {user?.username || 'User'}</span>
+                <button
+                  className="btn-nav-outline-dark"
+                  onClick={() => {
+                    localStorage.removeItem('token');
+                    localStorage.removeItem('user');
+                    window.location.href = '/';
+                  }}
+                >
+                  Logout
+                </button>
+              </>
+            ) : (
+              <>
+                <Link to="/login" className="btn-nav-outline-dark">Login</Link>
+                <Link to="/register" className="btn-primary" style={{ textDecoration: 'none' }}>Register</Link>
+              </>
+            )}
+          </div>
+        </header>
+
+        <main className="main-content">
+          {activeSection === 'overview' && (
+            <>
+              <div className="stats-grid">
+                <div className="stat-card">
+                  <span className="stat-label">Total Tasks</span>
+                  <span className="stat-value">{tasks.length}</span>
+                </div>
+                <div className="stat-card">
+                  <span className="stat-label">To Do</span>
+                  <span className="stat-value">{todoCount}</span>
+                </div>
+                <div className="stat-card">
+                  <span className="stat-label">In Progress</span>
+                  <span className="stat-value">{inProgressCount}</span>
+                </div>
+                <div className="stat-card">
+                  <span className="stat-label">Completed</span>
+                  <span className="stat-value">{doneCount}</span>
+                </div>
+              </div>
+
+              <div className="quick-actions-grid">
+                <div className="quick-card" onClick={() => setActiveSection('ai-generator')}>
+                  <h4>✨ AI Plan Generator</h4>
+                  <p>Turn a goal into a 15–30 day plan and review subtasks before saving.</p>
+                </div>
+                <div className="quick-card" onClick={() => setActiveSection('board')}>
+                  <h4>📋 Task Board</h4>
+                  <p>Manage tasks, break down complex goals, and track subtasks.</p>
+                </div>
+                <div className="quick-card" onClick={() => setActiveSection('plan-sheet')}>
+                  <h4>📅 30-Day Plan Sheet</h4>
+                  <p>View your scheduled tasks in a clean 30-day timeline sheet.</p>
+                </div>
+              </div>
+
+              <div className="container">
+                <div className="toolbar">
+                  <strong>Recent Tasks</strong>
+                  <button type="button" className="btn-small" onClick={() => setActiveSection('board')}>
+                    View Full Board
+                  </button>
+                </div>
+                {renderTaskList()}
+              </div>
+            </>
           )}
-        </div>
+
+          {activeSection === 'ai-generator' && (
+            <div className="container">
+              <AiTaskGenerator
+                onPlanSaved={async () => {
+                  await fetchTasks();
+                  setActiveSection('plan-sheet');
+                }}
+                isAuthenticated={Boolean(token)}
+                onRequireAuth={onRequireAuth}
+              />
+            </div>
+          )}
+
+          {activeSection === 'board' && (
+            <div className="container">
+              <div className="card add-task">
+                <h3>➕ Add New Task</h3>
+                <div className="add-task-row">
+                  <input
+                    type="text"
+                    placeholder="Task title"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                  />
+                  <input
+                    type="text"
+                    placeholder="Description (optional)"
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                  />
+                  <button onClick={addTask} disabled={loading}>
+                    {loading ? 'Adding...' : 'Add Task'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="toolbar">
+                <div className="filters">
+                  {(['all', 'todo', 'in-progress', 'done'] as const).map((f) => (
+                    <button key={f} className={filter === f ? 'active' : ''} onClick={() => setFilter(f)}>
+                      {f === 'all' ? 'All' : f === 'todo' ? '📝 To Do' : f === 'in-progress' ? '⚡ In Progress' : '✅ Done'}
+                    </button>
+                  ))}
+                </div>
+                <button type="button" className="btn-small" onClick={onPrioritizeTasks} disabled={prioritizing}>
+                  {prioritizing ? 'Scoring...' : '🎯 Smart Prioritize'}
+                </button>
+              </div>
+
+              {prioritySummary && (
+                <div className="priority-banner">
+                  <strong>🎯 AI Focus Recommendation:</strong> {prioritySummary}
+                </div>
+              )}
+
+              {renderTaskList()}
+            </div>
+          )}
+
+          {activeSection === 'prioritize' && (
+            <div className="container">
+              <div className="card">
+                <h3>🎯 Intelligent Task Prioritization</h3>
+                <p className="ai-muted-text" style={{ marginBottom: '12px' }}>
+                  Scores every task from 0–100 using deadline urgency, importance, blocking dependencies, effort, and status.
+                </p>
+                <button type="button" className="btn-primary" onClick={onPrioritizeTasks} disabled={prioritizing}>
+                  {prioritizing ? 'Calculating Scores...' : '🎯 Run Smart Prioritization'}
+                </button>
+              </div>
+              {prioritySummary && (
+                <div className="priority-banner">
+                  <strong>🎯 AI Focus Recommendation:</strong> {prioritySummary}
+                </div>
+              )}
+              {renderTaskList()}
+            </div>
+          )}
+
+          {activeSection === 'schedule' && (
+            <div className="container">
+              <SmartSchedule
+                isAuthenticated={Boolean(token)}
+                onRequireAuth={onRequireAuth}
+              />
+            </div>
+          )}
+
+          {activeSection === 'assistant' && (
+            <div className="container">
+              <AiAssistant
+                isAuthenticated={Boolean(token)}
+                onRequireAuth={onRequireAuth}
+              />
+            </div>
+          )}
+
+          {activeSection === 'insights' && (
+            <div className="container">
+              <InsightsDashboard
+                isAuthenticated={Boolean(token)}
+                onRequireAuth={onRequireAuth}
+              />
+            </div>
+          )}
+
+          {activeSection === 'risks' && (
+            <div className="container">
+              <DeadlineRiskRadar
+                isAuthenticated={Boolean(token)}
+                onRequireAuth={onRequireAuth}
+              />
+            </div>
+          )}
+
+          {activeSection === 'plan-sheet' && (
+            <div className="container">
+              <PlanSheet
+                tasks={tasks}
+                onUpdateStatus={(id, status) => updateTask(id, { status })}
+                isAuthenticated={Boolean(token)}
+                onRequireAuth={onRequireAuth}
+              />
+            </div>
+          )}
+
+          {activeSection === 'about' && (
+            <div className="container">
+              <AboutProject onNavigate={(sec) => setActiveSection(sec)} />
+            </div>
+          )}
+        </main>
       </div>
     </div>
   );
 }
 
-function App() {
+function AppContent() {
+  const navigate = useNavigate();
   const [tasks, setTasks] = useState<Task[]>([]);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [filter, setFilter] = useState<'all' | 'todo' | 'in-progress' | 'done'>('all');
   const [loading, setLoading] = useState(false);
+  const [prioritizing, setPrioritizing] = useState(false);
+  const [prioritySummary, setPrioritySummary] = useState<string | null>(null);
+  const [breakingDownId, setBreakingDownId] = useState<number | null>(null);
+  const [breakdownDraft, setBreakdownDraft] = useState<{
+    parentTask: { id: number; title: string };
+    subtasks: BreakdownSubtask[];
+  } | null>(null);
 
   const token = localStorage.getItem('token');
   const user = JSON.parse(localStorage.getItem('user') || 'null');
+
+  const requireAuth = useCallback(() => {
+    toast('Please register or log in to continue.', { icon: '🔒' });
+    navigate('/register');
+  }, [navigate]);
 
   const fetchTasks = useCallback(async () => {
     try {
@@ -99,12 +484,19 @@ function App() {
   }, [token, fetchTasks]);
 
   const addTask = async () => {
-    if (!title.trim()) return;
+    if (!token) {
+      requireAuth();
+      return;
+    }
+    if (!title.trim()) {
+      toast.error('Please enter a task title.');
+      return;
+    }
     setLoading(true);
     const toastId = toast.loading('Creating task...');
     try {
       const newTask = await api.createTask({ title: title.trim(), description: description.trim() });
-      setTasks([newTask, ...tasks]);
+      setTasks((prev) => [newTask, ...prev]);
       setTitle('');
       setDescription('');
       toast.success('Task created successfully!', { id: toastId });
@@ -116,10 +508,14 @@ function App() {
   };
 
   const updateTask = async (id: number, updates: Partial<Task>) => {
+    if (!token) {
+      requireAuth();
+      return;
+    }
     const toastId = toast.loading('Updating task...');
     try {
       const updatedTask = await api.updateTask(id, updates);
-      setTasks(tasks.map(t => t.id === id ? updatedTask : t));
+      setTasks((prev) => prev.map((t) => (t.id === id ? updatedTask : t)));
       toast.success('Task updated!', { id: toastId });
     } catch (err) {
       toast.error('Failed to update task', { id: toastId });
@@ -127,27 +523,116 @@ function App() {
   };
 
   const deleteTask = async (id: number) => {
+    if (!token) {
+      requireAuth();
+      return;
+    }
     const toastId = toast.loading('Deleting task...');
     try {
       await api.deleteTask(id);
-      setTasks(tasks.filter(t => t.id !== id));
+      setTasks((prev) => prev.filter((t) => t.id !== id && t.parent_task_id !== id));
       toast.success('Task deleted!', { id: toastId });
     } catch (err) {
       toast.error('Failed to delete task', { id: toastId });
     }
   };
 
-  const filteredTasks = filter === 'all' ? tasks : tasks.filter(t => t.status === filter);
-  const statusColors = { todo: '#ffc107', 'in-progress': '#17a2b8', done: '#28a745' };
+  const handleBreakdownTask = async (task: Task) => {
+    if (!token) {
+      requireAuth();
+      return;
+    }
+    setBreakingDownId(task.id);
+    const toastId = toast.loading(`Breaking down "${task.title}"...`);
+    try {
+      const data = await api.breakdownTask(task.id);
+      setBreakdownDraft({
+        parentTask: { id: task.id, title: task.title },
+        subtasks: data.subtasks
+      });
+      toast.success('Subtasks ready for review!', { id: toastId });
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to break down task', { id: toastId });
+    } finally {
+      setBreakingDownId(null);
+    }
+  };
+
+  const handlePrioritizeTasks = async () => {
+    if (!token) {
+      requireAuth();
+      return;
+    }
+    setPrioritizing(true);
+    const toastId = toast.loading('Scoring and prioritizing your tasks...');
+    try {
+      const data = await api.prioritizeTasks();
+      if (Array.isArray(data.tasks)) {
+        setTasks(data.tasks);
+      }
+      setPrioritySummary(data.aiSummary || null);
+      toast.success('Tasks prioritized!', { id: toastId });
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to prioritize tasks', { id: toastId });
+    } finally {
+      setPrioritizing(false);
+    }
+  };
+
+  const filteredTasks = filter === 'all' ? tasks : tasks.filter((t) => t.status === filter);
+  const statusColors = { todo: '#d97706', 'in-progress': '#0284c7', done: '#16a34a' };
+
+  const dashboardElement = (
+    <TaskDashboard
+      token={token}
+      user={user}
+      tasks={tasks}
+      title={title}
+      setTitle={setTitle}
+      description={description}
+      setDescription={setDescription}
+      fetchTasks={fetchTasks}
+      addTask={addTask}
+      updateTask={updateTask}
+      deleteTask={deleteTask}
+      onBreakdownTask={handleBreakdownTask}
+      breakingDownId={breakingDownId}
+      onPrioritizeTasks={handlePrioritizeTasks}
+      prioritizing={prioritizing}
+      prioritySummary={prioritySummary}
+      filter={filter}
+      setFilter={setFilter}
+      loading={loading}
+      filteredTasks={filteredTasks}
+      statusColors={statusColors}
+      onRequireAuth={requireAuth}
+    />
+  );
 
   return (
-    <Router>
+    <>
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
-        <Route path="/dashboard" element={token ? <TaskDashboard token={token} user={user} tasks={tasks} title={title} setTitle={setTitle} description={description} setDescription={setDescription} addTask={addTask} updateTask={updateTask} deleteTask={deleteTask} filter={filter} setFilter={setFilter} loading={loading} filteredTasks={filteredTasks} statusColors={statusColors} /> : <Navigate to="/login" />} />
-        <Route path="/" element={token ? <Navigate to="/dashboard" /> : <Navigate to="/login" />} />
+        <Route path="/dashboard" element={dashboardElement} />
+        <Route path="/" element={dashboardElement} />
       </Routes>
+      {breakdownDraft && (
+        <TaskBreakdownModal
+          parentTask={breakdownDraft.parentTask}
+          initialSubtasks={breakdownDraft.subtasks}
+          onClose={() => setBreakdownDraft(null)}
+          onSaved={fetchTasks}
+        />
+      )}
+    </>
+  );
+}
+
+function App() {
+  return (
+    <Router>
+      <AppContent />
     </Router>
   );
 }

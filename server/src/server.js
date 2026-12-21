@@ -26,16 +26,27 @@ app.use(express.urlencoded({ extended: true }));
 const authRoutes = require('./routes/auth');
 app.use('/api/auth', authRoutes);
 
-// 2. Task API routes (protected)
+// 2. WorkSphere AI routes (protected + rate limited)
+const aiRoutes = require('./routes/ai');
+if (aiRoutes.setIo) {
+  aiRoutes.setIo(io);
+}
+app.use('/api/ai', aiRoutes);
+
+// 3. Task API routes (protected)
 const apiRoutes = require('./routes/api');
 if (apiRoutes.setIo) {
   apiRoutes.setIo(io);
 }
 app.use('/api', apiRoutes);
 
-// Test route
+// Test & health routes
 app.get('/', (req, res) => {
   res.json({ message: 'Smart Task Manager API is running!' });
+});
+
+app.get('/health', (req, res) => {
+  res.json({ status: 'ok', service: 'worksphere-ai-backend' });
 });
 
 // Socket.io connection
@@ -52,8 +63,10 @@ io.on('connection', (socket) => {
 });
 
 const PORT = process.env.PORT || 5000;
-server.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-});
+if (require.main === module) {
+  server.listen(PORT, () => {
+    console.log(`Server running on port ${PORT}`);
+  });
+}
 
 module.exports = { app, server, io };

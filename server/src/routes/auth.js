@@ -8,15 +8,24 @@ const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-key-please-change';
 
 router.post('/register', async (req, res) => {
   try {
-    const { username, email, password } = req.body;
+    const username = String(req.body?.username || '').trim();
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const password = String(req.body?.password || '');
 
     if (!username || !email || !password) {
       return res.status(400).json({ error: 'Please enter username, email and password' });
     }
 
-    const existingUser = await pool.query('SELECT * FROM users WHERE email = $1', [email]);
+    const existingUser = await pool.query(
+      'SELECT email, username FROM users WHERE LOWER(email) = $1 OR LOWER(username) = $2',
+      [email, username.toLowerCase()]
+    );
     if (existingUser.rows.length > 0) {
-      return res.status(400).json({ error: 'User already exists' });
+      const match = existingUser.rows[0];
+      if (match.email && match.email.toLowerCase() === email) {
+        return res.status(400).json({ error: 'An account with this email already exists' });
+      }
+      return res.status(400).json({ error: 'This username is already taken. Please choose another.' });
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
@@ -33,16 +42,20 @@ router.post('/register', async (req, res) => {
       user: { id: user.id, username: user.username, email: user.email }
     });
   } catch (error) {
-    console.log(error);
+    console.error('[Auth Register Error]:', error.code || error.message);
+    if (error.code === '23505') {
+      return res.status(400).json({ error: 'Username or email is already registered' });
+    }
     res.status(500).json({ error: 'Server error' });
   }
 });
 
 router.post('/login', async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const password = String(req.body?.password || '');
 
-    const result = await pool.query('SELECT * FROM users WHERE email = $1', [email]);
+    const result = await pool.query('SELECT * FROM users WHERE LOWER(email) = $1', [email]);
     if (result.rows.length === 0) {
       return res.status(401).json({ error: 'Invalid credentials' });
     }

@@ -1,0 +1,127 @@
+const request = require('supertest');
+const jwt = require('jsonwebtoken');
+
+jest.mock('../src/config/database', () => ({
+  query: jest.fn(),
+  connect: jest.fn()
+}));
+
+jest.mock('../src/services/ai/ai-provider.service', () => {
+  const actual = jest.requireActual('../src/services/ai/ai-provider.service');
+  return {
+    ...actual,
+    generateCompletion: jest.fn()
+  };
+});
+
+const pool = require('../src/config/database');
+const { generateCompletion } = require('../src/services/ai/ai-provider.service');
+const { app } = require('../src/server');
+
+const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-key-please-change';
+const userToken = jwt.sign({ id: 42 }, JWT_SECRET, { expiresIn: '1h' });
+
+describe('WorkSphere AI API Integration Tests (Mocked DB & AI)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  test('GET /health returns ok', async () => {
+    const res = await request(app).get('/health');
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe('ok');
+  });
+
+  test('POST /api/ai/generate-tasks rejects unauthenticated requests with 401', async () => {
+    const res = await request(app)
+      .post('/api/ai/generate-tasks')
+      .send({ goal: 'Prepare for Amazon SDE interview' });
+    expect(res.status).toBe(401);
+  });
+
+  test('POST /api/ai/generate-tasks validates goal length and returns 400 on short input', async () => {
+    const res = await request(app)
+      .post('/api/ai/generate-tasks')
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ goal: 'hi' });
+    expect(res.status).toBe(400);
+  });
+
+  test('POST /api/ai/generate-tasks returns validated plan and filters duplicate tasks', async () => {
+    generateCompletion.mockResolvedValueOnce({
+      provider: 'gemini',
+      model: 'gemini-flash-lite-latest',
+      usage: { promptTokens: 50, completionTokens: 120, totalTokens: 170 },
+      data: {
+        mainTask: {
+          title: 'Amazon SDE Prep',
+          description: '15 day plan',
+          category: 'Career',
+          priority: 'high',
+          estimatedMinutes: 2700,
+          suggestedStartDate: '2026-12-21',
+          suggestedDueDate: '2027-01-05'
+        },
+        subtasks: [
+          {
+            title: 'Existing Task',
+            description: 'Already in DB',
+            priority: 'medium',
+            estimatedMinutes: 60,
+            suggestedStartDate: '2026-12-21',
+            suggestedDueDate: '2026-12-22',
+            category: 'DSA',
+            dependsOnIndices: []
+          },
+          {
+            title: 'Practice Graphs & Trees',
+            description: 'Solve 10 problems',
+            priority: 'high',
+            estimatedMinutes: 120,
+            suggestedStartDate: '2026-12-22',
+            suggestedDueDate: '2026-12-24',
+            category: 'DSA',
+            dependsOnIndices: []
+          }
+        ]
+      }
+    });
+
+    pool.query.mockImplementation((sql) => {
+      if (sql.includes('INSERT INTO ai_usage_logs')) {
+        return Promise.resolve({ rows: [] });
+      }
+      if (sql.includes('LOWER(TRIM(title))')) {
+        return Promise.resolve({ rows: [{ normalized_title: 'existing task' }] });
+      }
+      return Promise.resolve({ rows: [] });
+    });
+
+    const res = await request(app)
+      .post('/api/ai/generate-tasks')
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ goal: 'Create a 15 day plan for Amazon SDE interview' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.mainTask.title).toBe('Amazon SDE Prep');
+    expect(res.body.subtasks).toHaveLength(1);
+    expect(res.body.subtasks[0].title).toBe('Practice Graphs & Trees');
+    expect(res.body.duplicateTitlesSkipped).toEqual(['Existing Task']);
+  });
+
+  test('GET /api/tasks enforces user-level data isolation via req.user.id', async () => {
+    pool.query.mockResolvedValueOnce({
+      rows: [{ id: 1, title: 'User 42 Task', user_id: 42 }]
+    });
+
+    const res = await request(app)
+      .get('/api/tasks')
+      .set('Authorization', `Bearer ${userToken}`);
+
+    expect(res.status).toBe(200);
+    expect(pool.query).toHaveBeenCalledWith(
+      expect.stringContaining('WHERE user_id = $1'),
+      [42]
+    );
+  });
+});

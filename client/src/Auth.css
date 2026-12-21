@@ -1,6 +1,6 @@
 .auth-container {
   min-height: 100vh;
-  background-color: #f4f4f5;
+  background: radial-gradient(circle at top, #1e1b4b 0%, #090d16 60%);
   display: flex;
   justify-content: center;
   align-items: center;
@@ -8,13 +8,13 @@
 }
 
 .auth-card {
-  background: #ffffff;
+  background: #111827;
   padding: 40px;
-  border-radius: 12px;
-  border: 1px solid #e4e4e7;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
+  border-radius: 14px;
+  border: 1px solid #1f2937;
+  box-shadow: 0 20px 45px rgba(0, 0, 0, 0.45);
   width: 100%;
-  max-width: 400px;
+  max-width: 410px;
   text-align: center;
 }
 
@@ -22,12 +22,12 @@
   margin-bottom: 6px;
   font-size: 24px;
   font-weight: 700;
-  color: #09090b;
+  color: #f8fafc;
   letter-spacing: -0.5px;
 }
 
 .auth-card p {
-  color: #71717a;
+  color: #94a3b8;
   font-size: 14px;
   margin-bottom: 28px;
 }
@@ -42,31 +42,31 @@
   margin-bottom: 6px;
   font-size: 13px;
   font-weight: 600;
-  color: #27272a;
+  color: #cbd5e1;
 }
 
 .input-group input {
   width: 100%;
   padding: 12px 16px;
-  border: 1px solid #e4e4e7;
-  background-color: #fafafa;
+  border: 1px solid #334155;
+  background-color: #0f172a;
   border-radius: 8px;
   font-size: 14px;
-  color: #09090b;
+  color: #f8fafc;
   box-sizing: border-box;
   transition: all 0.2s ease;
 }
 
 .input-group input:focus {
   outline: none;
-  border-color: #09090b;
-  background-color: #ffffff;
+  border-color: #6366f1;
+  background-color: #0b1120;
 }
 
 .btn-login {
   width: 100%;
   padding: 12px;
-  background-color: #09090b;
+  background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
   color: #ffffff;
   border: none;
   border-radius: 8px;
@@ -74,25 +74,25 @@
   font-weight: 600;
   cursor: pointer;
   margin-top: 10px;
-  transition: background-color 0.2s ease;
+  transition: opacity 0.2s ease;
 }
 
 .btn-login:hover {
-  background-color: #27272a;
+  opacity: 0.92;
 }
 
 .auth-links {
   margin-top: 24px;
   font-size: 14px;
-  color: #71717a;
+  color: #94a3b8;
 }
 
 .auth-links a {
-  color: #09090b;
+  color: #818cf8;
   text-decoration: underline;
   font-weight: 600;
 }
 
 .auth-links a:hover {
-  color: #27272a;
+  color: #a5b4fc;
 }

@@ -8,6 +8,62 @@ const getHeaders = () => {
   };
 };
 
+export interface GeneratedMainTask {
+  title: string;
+  description: string;
+  category: string;
+  priority: 'low' | 'medium' | 'high';
+  estimatedMinutes: number;
+  suggestedStartDate?: string | null;
+  suggestedDueDate?: string | null;
+  alreadyExists?: boolean;
+}
+
+export interface GeneratedSubtask {
+  title: string;
+  description: string;
+  priority: 'low' | 'medium' | 'high';
+  estimatedMinutes: number;
+  suggestedStartDate?: string | null;
+  suggestedDueDate?: string | null;
+  category: string;
+  dependsOnIndices: number[];
+}
+
+export interface GeneratedPlanResponse {
+  mainTask: GeneratedMainTask;
+  subtasks: GeneratedSubtask[];
+  duplicateTitlesSkipped: string[];
+  meta?: {
+    provider?: string;
+    model?: string;
+  };
+}
+
+export interface BreakdownSubtask {
+  title: string;
+  description: string;
+  estimatedMinutes: number;
+  priority: 'low' | 'medium' | 'high';
+  dependsOnIndices: number[];
+  completionCriteria: string;
+}
+
+export interface BreakdownResponse {
+  parentTask: { id: number; title: string; description?: string };
+  subtasks: BreakdownSubtask[];
+}
+
+export interface ScheduleBlock {
+  taskId?: number | null;
+  title: string;
+  type: 'task' | 'break';
+  startTime: string;
+  endTime: string;
+  durationMinutes: number;
+  reason?: string;
+}
+
 export const api = {
   async getTasks() {
     const res = await fetch(`${API_URL}/api/tasks`, { headers: getHeaders() });
@@ -41,6 +97,172 @@ export const api = {
       headers: getHeaders()
     });
     if (!res.ok) throw new Error('Failed to delete task');
+    return res.json();
+  },
+
+  async generateAiTasks(goal: string) {
+    const res = await fetch(`${API_URL}/api/tasks/ai-generate`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({ goal })
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to generate AI tasks');
+    }
+    return res.json();
+  },
+
+  async generateAiPlan(goal: string): Promise<GeneratedPlanResponse> {
+    const res = await fetch(`${API_URL}/api/ai/generate-tasks`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({ goal })
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to generate AI task plan');
+    }
+    return res.json();
+  },
+
+  async saveAiPlan(plan: { mainTask: GeneratedMainTask; subtasks: GeneratedSubtask[] }) {
+    const res = await fetch(`${API_URL}/api/ai/save-generated-tasks`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify(plan)
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to save AI task plan');
+    }
+    return res.json();
+  },
+
+  async breakdownTask(taskId: number): Promise<BreakdownResponse> {
+    const res = await fetch(`${API_URL}/api/ai/breakdown-task`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({ taskId })
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to break down task');
+    }
+    return res.json();
+  },
+
+  async saveBreakdown(parentTaskId: number, subtasks: BreakdownSubtask[]) {
+    const res = await fetch(`${API_URL}/api/ai/save-breakdown`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({ parentTaskId, subtasks })
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to save subtasks');
+    }
+    return res.json();
+  },
+
+  async prioritizeTasks() {
+    const res = await fetch(`${API_URL}/api/ai/prioritize-tasks`, {
+      method: 'POST',
+      headers: getHeaders()
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to prioritize tasks');
+    }
+    return res.json();
+  },
+
+  async generateSchedule(payload: {
+    scheduleDate: string;
+    availableHours: number;
+    startTime: string;
+    instruction?: string;
+  }) {
+    const res = await fetch(`${API_URL}/api/ai/generate-schedule`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to generate schedule');
+    }
+    return res.json();
+  },
+
+  async saveSchedule(scheduleDate: string, blocks: ScheduleBlock[]) {
+    const res = await fetch(`${API_URL}/api/ai/save-schedule`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({ scheduleDate, blocks })
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to save schedule');
+    }
+    return res.json();
+  },
+
+  async getSchedule(date: string) {
+    const res = await fetch(`${API_URL}/api/ai/schedule?date=${encodeURIComponent(date)}`, {
+      headers: getHeaders()
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to load schedule');
+    }
+    return res.json();
+  },
+
+  async askAssistant(message: string, conversationId?: number | null) {
+    const res = await fetch(`${API_URL}/api/ai/assistant`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({ message, conversationId: conversationId ?? null })
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to contact AI assistant');
+    }
+    return res.json();
+  },
+
+  async getAssistantHistory(conversationId?: number | null) {
+    const qs = conversationId ? `?conversationId=${conversationId}` : '';
+    const res = await fetch(`${API_URL}/api/ai/assistant/history${qs}`, {
+      headers: getHeaders()
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to load chat history');
+    }
+    return res.json();
+  },
+
+  async getProductivityInsights() {
+    const res = await fetch(`${API_URL}/api/ai/productivity-insights`, {
+      headers: getHeaders()
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to load productivity insights');
+    }
+    return res.json();
+  },
+
+  async getDeadlineRisks() {
+    const res = await fetch(`${API_URL}/api/ai/deadline-risks`, {
+      headers: getHeaders()
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to analyze deadline risks');
+    }
     return res.json();
   }
 };

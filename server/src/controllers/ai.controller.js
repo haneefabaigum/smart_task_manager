@@ -1,0 +1,265 @@
+const pool = require('../config/database');
+const {
+  generateTasksInputSchema,
+  saveGeneratedTasksInputSchema,
+  breakdownTaskInputSchema,
+  saveBreakdownInputSchema,
+  generateScheduleInputSchema,
+  saveScheduleInputSchema,
+  assistantInputSchema
+} = require('../validators/ai.validator');
+const {
+  generateTaskPlan,
+  saveGeneratedTaskPlan
+} = require('../services/ai/task-generation.service');
+const {
+  generateTaskBreakdown,
+  saveTaskBreakdown
+} = require('../services/ai/task-breakdown.service');
+const { prioritizeUserTasks } = require('../services/ai/prioritization.service');
+const {
+  generateSmartSchedule,
+  saveSmartSchedule,
+  getSavedSchedule
+} = require('../services/ai/scheduling.service');
+const {
+  askAssistant,
+  getConversationHistory
+} = require('../services/ai/assistant.service');
+const { getProductivityInsights } = require('../services/ai/productivity.service');
+const { analyzeDeadlineRisks } = require('../services/ai/risk-prediction.service');
+const { AiProviderError } = require('../services/ai/ai-provider.service');
+
+let io;
+const setIo = (socketIo) => {
+  io = socketIo;
+};
+
+const handleControllerError = (res, err, fallbackMessage) => {
+  if (err instanceof AiProviderError) {
+    return res.status(err.statusCode).json({
+      error: err.message,
+      code: err.code
+    });
+  }
+  if (err?.statusCode) {
+    return res.status(err.statusCode).json({ error: err.message });
+  }
+  console.error('[AI Controller Error]:', err.message);
+  return res.status(500).json({ error: fallbackMessage });
+};
+
+async function generateTasks(req, res) {
+  const parsed = generateTasksInputSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      error: parsed.error.issues[0]?.message || 'Invalid goal input'
+    });
+  }
+
+  try {
+    const plan = await generateTaskPlan(req.user.id, parsed.data.goal);
+    return res.status(200).json(plan);
+  } catch (err) {
+    return handleControllerError(res, err, 'Failed to generate AI task plan');
+  }
+}
+
+async function saveGeneratedTasks(req, res) {
+  const parsed = saveGeneratedTasksInputSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      error: parsed.error.issues[0]?.message || 'Invalid task plan payload'
+    });
+  }
+
+  try {
+    const saved = await saveGeneratedTaskPlan(req.user.id, parsed.data);
+
+    if (io) {
+      const allTasks = await pool.query(
+        'SELECT * FROM tasks WHERE user_id = $1 ORDER BY created_at DESC',
+        [req.user.id]
+      );
+      io.emit('tasks-updated', allTasks.rows);
+    }
+
+    return res.status(201).json({
+      message: `Saved "${saved.mainTask.title}" with ${saved.subtasks.length} subtask(s).`,
+      ...saved
+    });
+  } catch (err) {
+    return handleControllerError(res, err, 'Failed to save generated tasks');
+  }
+}
+
+async function breakdownTask(req, res) {
+  const parsed = breakdownTaskInputSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      error: parsed.error.issues[0]?.message || 'Valid taskId is required'
+    });
+  }
+
+  try {
+    const result = await generateTaskBreakdown(req.user.id, parsed.data.taskId);
+    return res.status(200).json(result);
+  } catch (err) {
+    return handleControllerError(res, err, 'Failed to break down task');
+  }
+}
+
+async function saveBreakdown(req, res) {
+  const parsed = saveBreakdownInputSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      error: parsed.error.issues[0]?.message || 'Invalid breakdown payload'
+    });
+  }
+
+  try {
+    const saved = await saveTaskBreakdown(
+      req.user.id,
+      parsed.data.parentTaskId,
+      parsed.data.subtasks
+    );
+
+    if (io) {
+      const allTasks = await pool.query(
+        'SELECT * FROM tasks WHERE user_id = $1 ORDER BY created_at DESC',
+        [req.user.id]
+      );
+      io.emit('tasks-updated', allTasks.rows);
+    }
+
+    return res.status(201).json({
+      message: `Added ${saved.savedSubtasks.length} subtask(s).`,
+      ...saved
+    });
+  } catch (err) {
+    return handleControllerError(res, err, 'Failed to save task breakdown');
+  }
+}
+
+async function prioritizeTasks(req, res) {
+  try {
+    const result = await prioritizeUserTasks(req.user.id);
+
+    if (io) {
+      io.emit('tasks-updated', result.tasks);
+    }
+
+    return res.status(200).json(result);
+  } catch (err) {
+    return handleControllerError(res, err, 'Failed to prioritize tasks');
+  }
+}
+
+async function generateSchedule(req, res) {
+  const parsed = generateScheduleInputSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      error: parsed.error.issues[0]?.message || 'Invalid schedule request'
+    });
+  }
+
+  try {
+    const schedule = await generateSmartSchedule(req.user.id, parsed.data);
+    return res.status(200).json(schedule);
+  } catch (err) {
+    return handleControllerError(res, err, 'Failed to generate schedule');
+  }
+}
+
+async function saveSchedule(req, res) {
+  const parsed = saveScheduleInputSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      error: parsed.error.issues[0]?.message || 'Invalid schedule payload'
+    });
+  }
+
+  try {
+    const saved = await saveSmartSchedule(
+      req.user.id,
+      parsed.data.scheduleDate,
+      parsed.data.blocks
+    );
+    return res.status(201).json({
+      message: `Schedule saved for ${parsed.data.scheduleDate}!`,
+      schedule: saved
+    });
+  } catch (err) {
+    return handleControllerError(res, err, 'Failed to save schedule');
+  }
+}
+
+async function getSchedule(req, res) {
+  const scheduleDate = String(req.query.date || new Date().toISOString().slice(0, 10));
+  try {
+    const schedule = await getSavedSchedule(req.user.id, scheduleDate);
+    return res.status(200).json({ schedule });
+  } catch (err) {
+    return handleControllerError(res, err, 'Failed to load schedule');
+  }
+}
+
+async function assistantChat(req, res) {
+  const parsed = assistantInputSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      error: parsed.error.issues[0]?.message || 'Valid message is required'
+    });
+  }
+
+  try {
+    const result = await askAssistant(req.user.id, parsed.data);
+    return res.status(200).json(result);
+  } catch (err) {
+    return handleControllerError(res, err, 'Failed to process assistant request');
+  }
+}
+
+async function getAssistantHistory(req, res) {
+  const conversationId = req.query.conversationId ? Number(req.query.conversationId) : null;
+  try {
+    const history = await getConversationHistory(req.user.id, conversationId);
+    return res.status(200).json(history);
+  } catch (err) {
+    return handleControllerError(res, err, 'Failed to load assistant history');
+  }
+}
+
+async function productivityInsights(req, res) {
+  try {
+    const insights = await getProductivityInsights(req.user.id);
+    return res.status(200).json(insights);
+  } catch (err) {
+    return handleControllerError(res, err, 'Failed to generate productivity insights');
+  }
+}
+
+async function deadlineRisks(req, res) {
+  try {
+    const result = await analyzeDeadlineRisks(req.user.id);
+    return res.status(200).json(result);
+  } catch (err) {
+    return handleControllerError(res, err, 'Failed to analyze deadline risks');
+  }
+}
+
+module.exports = {
+  setIo,
+  generateTasks,
+  saveGeneratedTasks,
+  breakdownTask,
+  saveBreakdown,
+  prioritizeTasks,
+  generateSchedule,
+  saveSchedule,
+  getSchedule,
+  assistantChat,
+  getAssistantHistory,
+  productivityInsights,
+  deadlineRisks
+};
